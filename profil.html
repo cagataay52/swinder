@@ -22,10 +22,12 @@
 
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; -webkit-tap-highlight-color: transparent;}
-        :root { --primary-gold: #d4af37; --text-light: #f5f5f7; --glass-bg: rgba(20, 20, 25, 0.45); --glass-border: 1px solid rgba(255, 255, 255, 0.08); --body-bg: #050505; --ring-gradient: linear-gradient(45deg, #d4af37, #aa8529, #f3e5ab); }
+        :root { --primary-gold: #d4af37; --text-light: #f5f5f7; --glass-bg: rgba(20, 20, 25, 0.45); --glass-border: 1px solid rgba(255, 255, 255, 0.08); --body-bg: #050505; --ring-gradient: linear-gradient(45deg, #d4af37, #aa8529, #f3e5ab); --close-friends-grad: linear-gradient(45deg, #2ecc71, #27ae60, #2ecc71); }
+        
         body.theme-black { --primary-gold: #ffffff; --text-light: #e0e0e0; --glass-bg: rgba(10, 10, 10, 0.85); --glass-border: 1px solid rgba(255, 255, 255, 0.2); --body-bg: #000000; --ring-gradient: linear-gradient(45deg, #222, #fff, #555); }
         body.theme-black .profile-ring { box-shadow: 0 0 20px rgba(255,255,255,0.15); }
         body.theme-black .btn-premium { background: #fff; color: #000; text-shadow: none; box-shadow: 0 4px 15px rgba(255,255,255,0.2);}
+        
         body.theme-gold { --primary-gold: #ffdf00; --gold-light: #f3e5ab; --text-light: #fff; --glass-bg: rgba(30, 25, 10, 0.7); --glass-border: 1px solid rgba(255, 223, 0, 0.45); --body-bg: radial-gradient(circle at top, #1a1400 0%, #050400 100%); --ring-gradient: linear-gradient(45deg, #ffdf00, #ffaa00, #f3e5ab, #ffdf00); --video-overlay: radial-gradient(circle, rgba(255, 223, 0, 0.1) 0%, transparent 70%); }
         body.theme-gold { background: var(--body-bg) !important; }
         body.theme-gold .profile-ring { box-shadow: 0 0 35px rgba(255, 223, 0, 0.4), 0 0 10px rgba(255, 223, 0, 0.2); position: relative; }
@@ -34,16 +36,55 @@
         body.theme-gold .stat-item span { color: var(--primary-gold); text-shadow: 0 0 10px rgba(255, 223, 0, 0.35); transition: text-shadow 0.3s ease; }
         body.theme-gold .btn-premium { background: linear-gradient(135deg, #d4af37 0%, #ffdf00 50%, #d4af37 100%); color: #000; font-weight: 800; box-shadow: 0 5px 20px rgba(255, 223, 0, 0.35); transition: transform 0.2s ease, box-shadow 0.3s ease; }
         body.theme-gold .grid-item video::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: var(--video-overlay); pointer-events: none; }
+        
         body { background: var(--body-bg); color: var(--text-light); overflow-x: hidden; padding-bottom: calc(55px + env(safe-area-inset-bottom)); overscroll-behavior-y: none; transition: background 0.5s ease;}
         
         #splash-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #050505; z-index: 99999; display: flex; justify-content: center; align-items: center; transition: opacity 0.5s ease, visibility 0.5s; }
         .splash-logo { font-family: 'Grand Hotel', cursive; font-size: 70px; color: var(--primary-gold); animation: splashPulse 1.5s infinite alternate; text-shadow: 0 0 20px rgba(212,175,55,0.4); }
         @keyframes splashPulse { 0% { transform: scale(1); opacity: 0.8;} 100% { transform: scale(1.1); opacity: 1;} }
 
+        /* CAROUSEL VE MÜZİK */
+        .carousel-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; z-index: 1; }
+        .carousel-wrapper::-webkit-scrollbar { display: none; }
+        .carousel-slide { min-width: 100%; height: 100%; scroll-snap-align: start; position: relative; display: flex; justify-content: center; align-items: center; }
+        .carousel-indicators { position: absolute; bottom: calc(180px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 10; }
+        .carousel-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.3); transition: 0.3s ease; }
+        .carousel-dot.active { background: var(--primary-gold); transform: scale(1.2); }
+        .music-badge { position: absolute; top: 20px; left: 20px; background: rgba(0,0,0,0.5); backdrop-filter: blur(8px); padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; z-index: 10; border: 1px solid rgba(255,255,255,0.1); color: white; }
+        .music-badge .material-symbols-outlined { font-size: 16px; animation: spin 3s linear infinite; color: var(--primary-gold); }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        /* DM NOTLAR */
+        .dm-notes-wrapper { display:flex; gap:15px; padding:15px 20px; overflow-x:auto; border-bottom:var(--glass-border); scroll-behavior: smooth; -webkit-overflow-scrolling: touch;}
+        .dm-notes-wrapper::-webkit-scrollbar { display:none; }
+        .dm-note-item { display:flex; flex-direction:column; align-items:center; position:relative; min-width:65px; cursor:pointer;}
+        .dm-note-bubble { position:absolute; top:-25px; background:var(--glass-bg); backdrop-filter:blur(10px); border:var(--glass-border); padding:6px 12px; border-radius:15px; font-size:11px; font-weight:500; white-space:nowrap; max-width:90px; overflow:hidden; text-overflow:ellipsis; box-shadow:0 4px 10px rgba(0,0,0,0.5); z-index:2; color:white; }
+        .dm-note-bubble.add-note { background:rgba(212,175,55,0.2); border-color:var(--primary-gold); color:var(--primary-gold); text-align:center;}
+        .dm-note-avatar { width:65px; height:65px; border-radius:50%; background-size:cover; background-position:center; border:2px solid var(--body-bg); box-shadow:0 0 0 2px var(--primary-gold); margin-bottom:5px; position:relative;}
+        .dm-note-avatar.no-ring { border:none; box-shadow:none; }
+        .online-dot { position:absolute; bottom:0px; right:0px; width:16px; height:16px; background:#2ecc71; border:3px solid var(--body-bg); border-radius:50%; z-index:3;}
+
+        /* İÇ İÇE YORUMLAR */
+        .comment-item { display:flex; gap:12px; margin-bottom:15px; width:100%;}
+        .comment-avatar { width:36px; height:36px; border-radius:50%; background-size:cover; flex-shrink:0; border:1px solid rgba(255,255,255,0.1);}
+        .comment-content { flex:1; display:flex; flex-direction:column; }
+        .comment-text-box { display:flex; justify-content:space-between; align-items:flex-start; }
+        .comment-text { font-size:13px; color:rgba(255,255,255,0.9); line-height:1.4; word-break:break-word; padding-right:10px;}
+        .comment-actions { display:flex; gap:15px; font-size:11px; color:gray; font-weight:600; margin-top:6px; align-items:center;}
+        .comment-action-btn { background:none; border:none; color:gray; cursor:pointer; font-weight:bold; font-size:11px;}
+        .comment-like-btn { display:flex; flex-direction:column; align-items:center; background:none; border:none; color:gray; cursor:pointer; font-size:11px;}
+        .comment-like-btn.liked { color:#ff4757; }
+        .nested-comments-container { margin-left: 48px; margin-top: 5px; display:flex; flex-direction:column; gap:10px; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 12px; }
+        .replying-indicator { background:rgba(212,175,55,0.15); padding:8px 15px; border-radius:10px 10px 0 0; font-size:12px; color:var(--primary-gold); display:none; justify-content:space-between; align-items:center; border-top:var(--glass-border); font-weight:600;}
+        .replying-indicator.active { display:flex; }
+
+        /* PROFİL ARŞİV TABLARI */
+        .profile-tabs { display: flex; border-bottom: var(--glass-border); margin-top: 10px; }
+        .tab-btn { flex: 1; padding: 12px; background: none; border: none; color: gray; cursor: pointer; transition: 0.3s; display: flex; justify-content: center; align-items: center; }
+        .tab-btn.active { color: var(--primary-gold); border-bottom: 2px solid var(--primary-gold); }
+
         .ambient-bg { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
         .ambient-blob-1 { position: absolute; top: -10%; left: -10%; width: 60vw; height: 60vw; background: radial-gradient(circle, rgba(212,175,55,0.12) 0%, transparent 70%); border-radius: 50%; filter: blur(60px); animation: float1 20s infinite alternate; }
-        .ambient-blob-2 { position: absolute; bottom: 10%; right: -10%; width: 50vw; height: 50vw; background: radial-gradient(circle, rgba(255,48,64,0.08) 0%, transparent 70%); border-radius: 50%; filter: blur(60px); animation: float2 25s infinite alternate; }
-        @keyframes float1 { 100% { transform: translate(10vw, 10vh); } } @keyframes float2 { 100% { transform: translate(-10vw, -10vh); } }
 
         header { position: sticky; top: 0; width: 100%; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; background: rgba(10, 10, 12, 0.6); backdrop-filter: blur(20px); z-index: 100; border-bottom: var(--glass-border); padding-top: calc(15px + env(safe-area-inset-top)); transition: border-color 0.5s ease; }
         .header-username { font-size: 20px; font-weight: 700; color: var(--text-light); display: flex; align-items:center; gap:8px; transition: color 0.5s ease;}
@@ -52,6 +93,7 @@
         .profile-container { max-width: 600px; margin: 0 auto; padding: 20px 0; }
         .profile-header-top { display: flex; align-items: center; justify-content: space-between; padding: 0 20px; margin-bottom: 20px; }
         .profile-ring { width: 90px; height: 90px; border-radius: 50%; padding: 3px; background: var(--ring-gradient); transition: background 0.5s ease, box-shadow 0.5s ease; cursor:pointer;}
+        .profile-ring.close-friends { background: var(--close-friends-grad) !important; }
         .profile-avatar { width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--body-bg); background-size: cover; background-position: center; transition: border-color 0.5s ease; }
         .profile-stats { display: flex; gap: 15px; flex: 1; justify-content: space-evenly; margin-left: 20px; }
         .stat-item { display: flex; flex-direction: column; align-items: center; color: var(--text-light); font-size: 13px; transition: color 0.5s ease; }
@@ -65,14 +107,10 @@
         .grid-video-icon { position:absolute; top:8px; right:8px; color:white; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.8)); font-size: 22px;}
 
         .bottom-nav { display: flex; justify-content: space-around; align-items: center; position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(5, 5, 5, 0.95); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 8px 10px max(5px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,0.08); z-index: 900; transition: border-color 0.5s ease; }
-        .nav-icon-btn { background: none; border: none; color: rgba(255,255,255,0.45); cursor: pointer; display: flex; align-items: center; justify-content: center; height: 40px; width: 40px; -webkit-tap-highlight-color: transparent;}
-        .nav-icon-btn .material-symbols-outlined { font-size: 28px; transition: transform 0.2s, color 0.2s; }
+        .nav-icon-btn { background: none; border: none; color: rgba(255,255,255,0.45); cursor: pointer; display: flex; align-items: center; justify-content: center; height: 40px; width: 40px; }
         .nav-icon-btn.active { color: white; }
-        .nav-icon-btn.active .material-symbols-outlined { font-variation-settings: 'FILL' 1; transform: scale(1.05); }
-        .nav-icon-btn.add-btn { background: var(--ring-gradient); color: #000; width: 30px; height: 30px; border-radius: 10px; transition: background 0.5s ease; }
-        .nav-icon-btn.add-btn .material-symbols-outlined { font-weight: 600; font-size: 22px; transform: none !important;}
+        .nav-icon-btn.add-btn { background: var(--ring-gradient); color: #000; width: 30px; height: 30px; border-radius: 10px; }
 
-        /* MODALLAR */
         .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(15px); display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: 0.3s; z-index: 1500; padding: 15px; }
         .modal-overlay.active { opacity: 1; visibility: visible; }
         .close-btn { position: absolute; top: calc(15px + env(safe-area-inset-top)); right: 15px; background: rgba(255,255,255,0.1); border: var(--glass-border); color: white; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; z-index: 50; display: flex; justify-content: center; align-items: center;}
@@ -82,7 +120,7 @@
         
         .sheet-header { padding: 20px; border-bottom: var(--glass-border); display: flex; align-items: center; gap: 15px; font-size: 16px; font-weight: 600; background:rgba(10,10,12,0.95); z-index:10;}
         .list-item { display: flex; align-items: center; gap: 15px; padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,0.05); cursor: pointer; font-size: 16px; font-weight: 500;}
-        .list-avatar { width: 48px; height: 48px; border-radius: 50%; background: #222; background-size: cover; background-position: center; flex-shrink: 0;}
+        .list-avatar { width: 48px; height: 48px; border-radius: 50%; background: #222; background-size: cover; background-position: center; flex-shrink: 0; position: relative;}
         .list-text { flex: 1; font-size: 14px; line-height: 1.4;}
         
         .glass-box { background: var(--glass-bg); border: var(--glass-border); border-radius: 24px; padding: 30px; width: 100%; max-width: 400px; transform: scale(0.95); transition: transform 0.3s, background 0.5s ease, border-color 0.5s ease; }
@@ -96,19 +134,15 @@
         .post-detail-img-container { position: relative; width: 100%; height: 50vh; display: flex; justify-content: center; align-items: center; background: black; overflow: hidden; border-bottom: var(--glass-border); border-top: var(--glass-border);}
         .media-blur-bg { position: absolute; top: -10%; left: -10%; width: 120%; height: 120%; background-size: cover; background-position: center; filter: blur(35px) brightness(0.3); z-index: 0;}
 
-        /* YORUM VE INPUT (REELS & GONDERILER ICIN EKLENDI) */
         .chat-input-container { padding: 15px 20px; background: rgba(20,20,25,0.9); border-top: var(--glass-border); display: flex; gap: 8px; align-items: center; z-index: 10; position:relative;}
         .chat-input { flex: 1; background: rgba(255,255,255,0.1); border: none; color: white; padding: 14px 20px; border-radius: 30px; outline: none; font-size:14px;}
+        .chat-send-btn { background: var(--primary-gold); width: 45px; height: 45px; border-radius: 50%; border: none; display: flex; justify-content: center; align-items: center; color: black; cursor: pointer; transition: transform 0.2s, background 0.5s;}
 
-        /* INSTAGRAM TARZI HİKAYE REAKSİYON CSS'LERİ */
         .story-reaction-bar { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); left: 0; width: 100%; padding: 0 15px; display: flex; gap: 10px; align-items: center; z-index: 30; }
         .story-reply-input { flex: 1; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 12px 20px; border-radius: 30px; outline: none; font-size: 14px; backdrop-filter: blur(10px); }
-        .story-reply-input::placeholder { color: rgba(255,255,255,0.7); }
-        .story-react-btn { font-size: 24px; background: none; border: none; cursor: pointer; transition: transform 0.2s; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); display:flex; justify-content:center; align-items:center;}
-        .story-react-btn:active { transform: scale(1.2); }
+        .story-react-btn { font-size: 24px; background: none; border: none; cursor: pointer; transition: transform 0.2s;}
         .story-send-btn { background: white; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; border: none; cursor: pointer; }
 
-        /* REELS EKRANI */
         .reels-box { background: #000; width: 100%; height: 100dvh; position: relative; transform: translateY(100%); transition: 0.4s; overflow-y: scroll; scroll-snap-type: y mandatory; }
         .modal-overlay.active .reels-box { transform: translateY(0); }
         .reel-item { width: 100%; height: 100dvh; scroll-snap-align: start; position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center;}
@@ -120,30 +154,29 @@
         .reel-action-btn { background: none; border: none; color: white; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.8));}
         .reel-action-btn.liked .material-symbols-outlined { color: #ff3040; font-variation-settings: 'FILL' 1; }
 
-        /* KEŞFET VE BAŞKA KULLANICI PROFİLİ GÖRÜNÜMÜ CSS'LERİ */
         .search-input { flex: 1; background: rgba(255,255,255,0.1); border: var(--glass-border); color: white; padding: 12px 20px; border-radius: 30px; outline: none; font-size: 14px;}
         .explore-users-container { display: none; max-height: 250px; overflow-y: auto; border-bottom: var(--glass-border); -webkit-overflow-scrolling: touch;}
         .explore-scroll-area { flex: 1; overflow-y: auto; display: flex; flex-direction: column; -webkit-overflow-scrolling: touch;}
 
-        .up-header-top { display: flex; align-items: center; padding: 20px 20px 15px; gap: 20px;}
-        .up-avatar-container { width: 86px; height: 86px; border-radius: 50%; padding: 3px; background: var(--ring-gradient); flex-shrink: 0; transition: background 0.5s;}
-        .up-avatar { width: 100%; height: 100%; border-radius: 50%; background-size: cover; background-position: center; border: 3px solid var(--body-bg); transition: border-color 0.5s; cursor: pointer;}
-        .up-stats { display: flex; flex: 1; justify-content: space-around; text-align: center; }
-        .up-stat-item { font-size: 12px; color: rgba(255,255,255,0.7); }
-        .up-stat-item span { display: block; font-size: 16px; font-weight: bold; color: white; margin-bottom: 2px;}
-        .up-bio-container { padding: 0 20px 15px; }
-        .up-name { font-size: 16px; font-weight: bold; color: white; margin-bottom: 4px; display: flex; align-items: center; gap: 5px; }
-        .up-bio { font-size: 14px; color: rgba(255,255,255,0.85); line-height: 1.4; white-space: pre-wrap; }
-        .up-actions { display: flex; gap: 10px; padding: 0 20px 20px; }
-        .btn-up-action { flex: 1; padding: 8px 0; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; border: none; transition: 0.2s;}
-        .btn-follow { background: transparent; border: 1px solid white; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; margin-left: 5px;}
-        .btn-follow.following { background: rgba(255,255,255,0.2); border-color: transparent;}
+        .chat-area { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; position: relative; transition: background 0.5s ease;}
+        .chat-msg { display: flex; flex-direction: column; max-width: 80%; position: relative; transition: transform 0.2s ease;}
+        .chat-msg.mine { align-self: flex-end; align-items: flex-end; }
+        .chat-msg.theirs { align-self: flex-start; align-items: flex-start; }
+        .chat-bubble { padding: 12px 16px; border-radius: 20px; font-size: 14px; line-height: 1.4; word-break: break-word; position: relative;}
+        .chat-msg.mine .chat-bubble { background: var(--ring-gradient); color: #000; border-bottom-right-radius: 4px;}
+        .chat-msg.theirs .chat-bubble { background: rgba(255,255,255,0.1); border: var(--glass-border); color: white; border-bottom-left-radius: 4px;}
+
+        .msg-tabs { display: flex; border-bottom: var(--glass-border); background:rgba(10,10,12,0.6); backdrop-filter:blur(20px);}
+        .msg-tab-btn { flex: 1; padding: 12px; background: none; border: none; color: gray; font-weight: 600; cursor: pointer; transition: 0.3s; }
+        .msg-tab-btn.active { color: var(--primary-gold); border-bottom: 2px solid var(--primary-gold); }
+        .channel-item { border-left: 3px solid var(--primary-gold); }
+        .channel-create-btn { background: rgba(212,175,55,0.1); color: var(--primary-gold); padding: 15px; text-align: center; cursor: pointer; font-weight: 600; border-bottom: var(--glass-border); display:none;}
 
         @media (max-width: 768px) {
             .modal-overlay { padding: 0; align-items: flex-end;}
             .glass-box { margin: 0; max-width: 100%; border-radius: 25px 25px 0 0; transform: translateY(100%); border-bottom: none;}
             .modal-overlay.active .glass-box { transform: translateY(0); }
-            .post-detail-box, .bottom-sheet { height: 90vh; border-radius: 20px 20px 0 0; }
+            .bottom-sheet, .post-detail-box { height: 90vh; border-radius: 20px 20px 0 0; }
             .reels-box { height: 100dvh; max-width: 100%; border-radius: 0; }
         }
     </style>
@@ -177,6 +210,11 @@
         <div class="profile-bio"><strong id="bio-name">-</strong><br><span id="bio-text" style="color:gray;">Biyografi yükleniyor...</span></div>
         <div class="profile-actions"><button class="btn-edit" onclick="openModal('profileEditModal')">Profili Düzenle</button></div>
         
+        <div class="profile-tabs" id="my-profile-tabs">
+            <button class="tab-btn active" id="tab-btn-posts" onclick="window.switchMyTab('posts')"><span class="material-symbols-outlined">grid_on</span></button>
+            <button class="tab-btn" id="tab-btn-archive" onclick="window.switchMyTab('archive')"><span class="material-symbols-outlined">inventory_2</span></button>
+        </div>
+
         <div class="profile-grid" id="my-posts"></div>
     </main>
 
@@ -187,6 +225,89 @@
         <button class="nav-icon-btn" onclick="window.openReels()"><span class="material-symbols-outlined">movie</span></button>
         <button class="nav-icon-btn active" onclick="window.scrollTo({top: 0, behavior: 'smooth'})"><span class="material-symbols-outlined">person</span></button>
     </nav>
+
+    <!-- MESAJLAR VE YAYIN KANALLARI SEKMESİ -->
+    <div class="modal-overlay" id="messagesModal">
+        <div class="bottom-sheet">
+            <div class="sheet-header" style="padding-bottom:0; flex-direction:column; align-items:stretch;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                    <div style="display:flex; align-items:center; gap:10px;"><button class="header-icon" onclick="closeModal('messagesModal')"><span class="material-symbols-outlined">arrow_back</span></button>İletişim</div>
+                </div>
+                <div class="msg-tabs">
+                    <button class="msg-tab-btn active" id="tab-dms" onclick="window.switchMsgTab('dms')">Mesajlar</button>
+                    <button class="msg-tab-btn" id="tab-channels" onclick="window.switchMsgTab('channels')">Kanallar <span class="material-symbols-outlined" style="font-size:14px; vertical-align:middle;">campaign</span></button>
+                </div>
+            </div>
+            
+            <div id="dm-content" style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
+                <!-- DM Notları Alanı -->
+                <div id="dm-notes-container" class="dm-notes-wrapper">
+                    <div class="dm-note-item" onclick="openModal('addNoteModal')">
+                        <div class="dm-note-bubble add-note">+ Not</div>
+                        <div class="dm-note-avatar no-ring" style="background-image:url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100');" id="my-note-avatar"></div>
+                        <span style="font-size:11px; color:gray;">Sen</span>
+                    </div>
+                </div>
+                <div style="flex:1; overflow-y:auto;" id="dm-list-container"></div>
+            </div>
+
+            <!-- Yayın Kanalları Alanı -->
+            <div id="channels-content" style="flex:1; display:none; flex-direction:column; overflow-y:auto;">
+                <div class="channel-create-btn" id="btn-create-channel" onclick="openModal('createChannelModal')">+ Yeni Yayın Kanalı Oluştur</div>
+                <div id="channel-list-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- YAYIN KANALI OLUŞTURMA MODALI -->
+    <div class="modal-overlay" id="createChannelModal" style="z-index: 1800;">
+        <div class="glass-box">
+            <button class="close-btn" onclick="closeModal('createChannelModal')"><span class="material-symbols-outlined">close</span></button>
+            <h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">Yayın Kanalı Aç</h2>
+            <p style="font-size:12px; color:gray; margin-bottom:15px; text-align:center;">Sadece sen mesaj atabilirsin, takipçilerin duyurularını okuyabilir.</p>
+            <div class="form-group"><input type="text" id="channel-name-input" placeholder="Kanal Adı (Örn: Duyurular)"></div>
+            <button class="btn-premium" id="btn-submit-channel">Kanalı Oluştur</button>
+        </div>
+    </div>
+
+    <!-- DM NOT EKLEME MODALI -->
+    <div class="modal-overlay" id="addNoteModal" style="z-index: 1800;">
+        <div class="glass-box">
+            <button class="close-btn" onclick="closeModal('addNoteModal')"><span class="material-symbols-outlined">close</span></button>
+            <h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">Not Bırak</h2>
+            <div class="form-group"><input type="text" id="note-input" placeholder="Aklından ne geçiyor? (Maks 60 Karakter)" maxlength="60"></div>
+            <button class="btn-premium" id="btn-submit-note">Paylaş</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="chatRoomModal" style="z-index: 1600;">
+        <div class="bottom-sheet" style="height: 100dvh; border-radius: 0;">
+            <div class="sheet-header" style="padding-top: calc(15px + env(safe-area-inset-top));">
+                <button class="header-icon" onclick="closeModal('chatRoomModal'); window.openMessages();"><span class="material-symbols-outlined">arrow_back</span></button>
+                <div style="display:flex; align-items:center; gap:10px; position:relative;">
+                    <div id="chat-header-avatar" style="width:36px; height:36px; border-radius:50%; background-size:cover; border:var(--glass-border);"></div>
+                    <div id="chat-header-online-dot" class="online-dot" style="display:none; bottom:-2px; right:-2px; width:12px; height:12px;"></div>
+                    <span id="chat-header-name">Kullanıcı</span>
+                    <span id="chat-header-channel-badge" style="display:none; background:rgba(212,175,55,0.2); color:var(--primary-gold); font-size:10px; padding:2px 6px; border-radius:10px;">Yayın Kanalı</span>
+                </div>
+            </div>
+            
+            <div class="chat-area" id="chat-messages"></div>
+            
+            <div class="chat-input-container" id="chat-input-container">
+                <input type="text" id="chat-input" class="chat-input" placeholder="Mesaj yaz..." oninput="window.onChatInput()" onkeypress="if(event.key === 'Enter') window.sendChatMessage()">
+                <button class="chat-send-btn" id="btn-mic" style="background:#ff3040; color:white;" onmousedown="window.startVoiceRecord(event)" onmouseup="window.stopVoiceRecord(event)" ontouchstart="window.startVoiceRecord(event)" ontouchend="window.stopVoiceRecord(event)"><span class="material-symbols-outlined">mic</span></button>
+                <button class="chat-send-btn" onclick="window.sendChatMessage()"><span class="material-symbols-outlined">send</span></button>
+            </div>
+            <!-- KANAL SADECE OKUMA MODU -->
+            <div id="channel-readonly-container" style="display:none; padding:20px; text-align:center; background:rgba(20,20,25,0.9); border-top:var(--glass-border); color:gray; font-size:13px;">
+                Sadece yöneticiler bu kanala mesaj gönderebilir.
+            </div>
+            <div id="channel-join-container" style="display:none; padding:15px; background:rgba(20,20,25,0.9); border-top:var(--glass-border);">
+                <button class="btn-premium" onclick="window.joinChannelDB()">Kanala Katıl</button>
+            </div>
+        </div>
+    </div>
 
     <div class="modal-overlay" id="settingsModal">
         <div class="bottom-sheet" style="height: auto;">
@@ -215,8 +336,35 @@
 
     <div class="modal-overlay" id="notificationsModal"><div class="bottom-sheet"><div class="sheet-header"><button class="header-icon" onclick="closeModal('notificationsModal')"><span class="material-symbols-outlined">arrow_back</span></button> Bildirimler</div><div style="flex:1; overflow-y:auto;" id="noti-list"></div></div></div>
 
-    <div class="modal-overlay" id="addModal"><div class="glass-box"><button class="close-btn" onclick="closeModal('addModal')"><span class="material-symbols-outlined">close</span></button><h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">Yeni Gönderi/Video</h2><div class="form-group"><label style="color:gray; font-size:12px;">Galeriden Seç</label><input type="file" id="add-image-file" accept="image/*, video/*" style="width: 100%; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 12px; color: white; margin-top:5px;"></div><div class="form-group"><textarea id="add-caption" rows="3" placeholder="Açıklama..."></textarea></div><button type="button" id="btn-submit-post" class="btn-premium">Paylaş</button></div></div>
+    <!-- VIP GÖNDERİ MODALI -->
+    <div class="modal-overlay" id="addModal">
+        <div class="glass-box">
+            <button class="close-btn" onclick="closeModal('addModal')"><span class="material-symbols-outlined">close</span></button>
+            <h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">VIP Gönderi Oluştur</h2>
+            <div class="form-group"><label style="color:gray; font-size:12px;">Çoklu Medya Seçebilirsiniz (Fotoğraf/Video)</label><input type="file" id="add-image-file" accept="image/*, video/*" multiple style="width: 100%; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 12px; color: white; margin-top:5px;"></div>
+            <div class="form-group"><input type="text" id="add-music-url" placeholder="Arka Plan Müziği (Örn: MP3 Linki)" style="background: rgba(212,175,55,0.1); border-color: rgba(212,175,55,0.4);"></div>
+            <div class="form-group"><textarea id="add-caption" rows="3" placeholder="Açıklama..."></textarea></div>
+            <button type="button" id="btn-submit-post" class="btn-premium">Paylaş</button>
+        </div>
+    </div>
 
+    <!-- HİKAYE EKLEME MODALI (YAKIN ARKADAŞLAR) -->
+    <div class="modal-overlay" id="addStoryModal">
+        <div class="glass-box">
+            <button class="close-btn" onclick="closeModal('addStoryModal')"><span class="material-symbols-outlined">close</span></button>
+            <h2 style="color:white; font-size:18px; text-align:center; margin-bottom:20px;">Hikaye Ekle</h2>
+            <div class="form-group"><input type="file" id="story-file" accept="image/*, video/*" style="width: 100%; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 12px; color: white;"></div>
+            
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px; padding:15px; background:rgba(46, 204, 113, 0.1); border-radius:12px; border:1px solid rgba(46, 204, 113, 0.3);">
+                <div><strong style="color:#2ecc71; display:block;">Yakın Arkadaşlar</strong><span style="font-size:11px; color:gray;">Sadece seçili kişiler görsün.</span></div>
+                <label class="switch"><input type="checkbox" id="story-close-friends-toggle"><span class="slider" style="background-color:rgba(255,255,255,0.2);"></span></label>
+            </div>
+
+            <button id="btn-submit-story" class="btn-premium">Paylaş</button>
+        </div>
+    </div>
+
+    <!-- PROFİL GÖRÜNTÜLEME VE YAKIN ARKADAŞ BUTONU -->
     <div class="modal-overlay" id="userProfileModal" style="z-index: 1550;">
         <div class="bottom-sheet">
             <div class="sheet-header">
@@ -231,12 +379,10 @@
                     <div class="up-stat-item"><span id="up-following-count">0</span>Takip</div>
                 </div>
             </div>
-            <div class="up-bio-container">
-                <div class="up-name" id="up-name">-</div>
-                <div class="up-bio" id="up-bio">-</div>
-            </div>
-            <div class="up-actions">
+            <div class="up-bio-container"><div class="up-name" id="up-name">-</div><div class="up-bio" id="up-bio">-</div></div>
+            <div class="up-actions" style="display:flex; gap:10px;">
                 <button id="btn-follow-user" class="btn-up-action btn-follow" onclick="window.toggleFollowDB(this)">Takip Et</button>
+                <button id="btn-cf-user" class="btn-up-action" style="display:none; background:rgba(46,204,113,0.15); color:#2ecc71; border:1px solid rgba(46,204,113,0.4);" onclick="window.toggleCloseFriendDB(this)"><span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Yakın Arkadaş</button>
             </div>
             <div class="explore-scroll-area" style="border-top: var(--glass-border); padding-top: 2px;">
                 <div class="grid-view" id="up-grid"></div>
@@ -260,6 +406,7 @@
                         <button id="pd-btn-inline-follow" style="background:transparent; border:none; color:#3498db; font-weight:600; font-size:13px; cursor:pointer; display:none;" onclick="window.toggleFollowInline(this)">• Takip Et</button>
                     </div>
                     <div id="admin-controls" style="display:none; gap:15px;">
+                        <button class="header-icon" id="btn-archive-post" style="color:#3498db; font-size:22px;" onclick="window.toggleArchivePostDB()"><span class="material-symbols-outlined">inventory_2</span></button>
                         <button class="header-icon" style="color:var(--primary-gold); font-size:22px;" onclick="window.editPostDB()"><span class="material-symbols-outlined">edit</span></button>
                         <button class="header-icon" style="color:#ff4757; font-size:22px;" onclick="window.deletePostDB()"><span class="material-symbols-outlined">delete</span></button>
                     </div>
@@ -286,17 +433,30 @@
         </div>
     </div>
     
-    <div class="modal-overlay" id="commentsModal" style="z-index: 1700;"><div class="bottom-sheet" style="height: 70vh;"><div class="sheet-header"><button class="header-icon" onclick="closeModal('commentsModal')"><span class="material-symbols-outlined">close</span></button> Yorumlar</div><div style="flex:1; overflow-y:auto; padding:15px; display:flex; flex-direction:column; gap:15px;" id="comments-list"></div><div class="chat-input-container"><input type="text" id="new-comment-input" placeholder="Yorum ekle..." class="chat-input"><button onclick="window.submitComment()" style="background:none; border:none; color:var(--primary-gold); font-weight:bold; padding:0 10px; cursor:pointer;">Paylaş</button></div></div></div>
+    <!-- İÇ İÇE YORUMLAR (NESTED COMMENTS) MODALI -->
+    <div class="modal-overlay" id="commentsModal" style="z-index: 1700;">
+        <div class="bottom-sheet" style="height: 75vh;">
+            <div class="sheet-header"><button class="header-icon" onclick="closeModal('commentsModal')"><span class="material-symbols-outlined">close</span></button> Yorumlar</div>
+            <div style="flex:1; overflow-y:auto; padding:15px; display:flex; flex-direction:column; gap:5px;" id="comments-list"></div>
+            
+            <div class="replying-indicator" id="replying-indicator-box">
+                <span id="replying-to-text">Kullanıcıya yanıt veriliyor...</span>
+                <button class="header-icon" style="color:var(--primary-gold); font-size:18px;" onclick="window.cancelCommentReply()"><span class="material-symbols-outlined">close</span></button>
+            </div>
+            <div class="chat-input-container">
+                <input type="text" id="new-comment-input" placeholder="Yorum ekle..." class="chat-input">
+                <button onclick="window.submitComment()" style="background:none; border:none; color:var(--primary-gold); font-weight:bold; padding:0 10px; cursor:pointer; font-size:15px;">Paylaş</button>
+            </div>
+        </div>
+    </div>
 
+    <!-- DİĞER MODALLAR -->
+    <div class="modal-overlay" id="viewStoryModal" style="z-index: 1800; background:#000;"><div style="width:100%; height:100dvh; display:flex; flex-direction:column; position:relative;"><div style="width:100%; height:3px; background:rgba(255,255,255,0.3); position:absolute; top:calc(10px + env(safe-area-inset-top)); left:0; z-index:10; display:flex; padding:0 5px;"><div id="story-progress-fill" style="height:100%; background:white; width:0%; border-radius:2px;"></div></div><div style="position:absolute; top:calc(15px + env(safe-area-inset-top)); left:0; width:100%; padding:15px; display:flex; align-items:center; gap:10px; z-index:25; background:linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);"><div id="view-story-avatar" style="width:35px; height:35px; border-radius:50%; background-size:cover; border:2px solid var(--primary-gold);"></div><div style="display:flex; align-items:center; gap:8px;"><div id="view-story-username" style="color:white; font-weight:600; font-size:14px; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div><div id="view-story-time" style="color:rgba(255,255,255,0.7); font-size:12px; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div></div><button class="header-icon" style="margin-left:auto;" onclick="closeModal('viewStoryModal')"><span class="material-symbols-outlined">close</span></button></div><div style="flex:1; position:relative; overflow:hidden; display:flex; justify-content:center; align-items:center; background:#000;"><div class="media-blur-bg" id="view-story-blur"></div><div id="view-story-media-container" style="width:100%; height:100%; display:flex; justify-content:center; align-items:center; position:relative; z-index:1;"></div><div style="position:absolute; top:10%; left:0; width:30%; height:75%; z-index:5;" onclick="window.prevStory()"></div><div style="position:absolute; top:10%; right:0; width:70%; height:75%; z-index:5;" onclick="window.nextStory()"></div></div><div class="story-reaction-bar" id="story-reaction-bar"><input type="text" id="story-reply-input" class="story-reply-input" placeholder="Mesaj gönder..."><button class="story-react-btn" onclick="window.sendStoryReaction('🔥')">🔥</button><button class="story-react-btn" onclick="window.sendStoryReaction('❤️')">❤️</button><button class="story-send-btn" onclick="window.sendStoryReaction('text')"><span class="material-symbols-outlined" style="color:black; font-size:20px;">send</span></button></div><div id="btn-delete-story" style="position:absolute; bottom:80px; left:50%; transform:translateX(-50%); z-index:20; display:none;"><button onclick="window.deleteStoryDB()" style="background:rgba(255,71,87,0.8); color:white; border:none; padding:10px 20px; border-radius:20px; font-weight:bold; cursor:pointer;"><span class="material-symbols-outlined" style="vertical-align:middle; font-size:18px;">delete</span> Bu Hikayeyi Sil</button></div></div></div>
     <div class="modal-overlay" id="shareModal" style="z-index: 1750;"><div class="bottom-sheet" style="height: 60vh;"><div class="sheet-header"><button class="header-icon" onclick="closeModal('shareModal')"><span class="material-symbols-outlined">close</span></button> Kime Gönderilsin?</div><div style="flex:1; overflow-y:auto;" id="share-list-container"></div></div></div>
-
     <div class="modal-overlay" id="exploreModal"><div class="bottom-sheet"><div class="sheet-header" style="gap:10px;"><button class="header-icon" onclick="closeModal('exploreModal')"><span class="material-symbols-outlined">arrow_back</span></button><input type="text" class="search-input" id="search-input" placeholder="Kişi veya gönderi ara..." onkeyup="window.performSearch()"></div><div class="explore-users-container" id="explore-users-list"></div><div class="explore-scroll-area"><div class="grid-view" id="explore-grid"></div></div></div></div>
     <div class="modal-overlay" id="reelsModal" style="padding:0; background: #000;"><button class="close-btn" onclick="closeModal('reelsModal')" style="z-index: 1000; top: calc(20px + env(safe-area-inset-top)); right: 20px; background: rgba(0,0,0,0.5);"><span class="material-symbols-outlined">close</span></button><div class="reels-box" id="reels-container"></div></div>
-    
-    <div class="modal-overlay" id="viewStoryModal" style="z-index: 1800; background:#000;"><div style="width:100%; height:100dvh; display:flex; flex-direction:column; position:relative;"><div style="width:100%; height:3px; background:rgba(255,255,255,0.3); position:absolute; top:calc(10px + env(safe-area-inset-top)); left:0; z-index:10; display:flex; padding:0 5px;"><div id="story-progress-fill" style="height:100%; background:white; width:0%; border-radius:2px;"></div></div><div style="position:absolute; top:calc(15px + env(safe-area-inset-top)); left:0; width:100%; padding:15px; display:flex; align-items:center; gap:10px; z-index:25; background:linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);"><div id="view-story-avatar" style="width:35px; height:35px; border-radius:50%; background-size:cover; border:2px solid var(--primary-gold);"></div><div style="display:flex; align-items:center; gap:8px;"><div id="view-story-username" style="color:white; font-weight:600; font-size:14px; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div><div id="view-story-time" style="color:rgba(255,255,255,0.7); font-size:12px; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div></div><button class="header-icon" style="margin-left:auto;" onclick="closeModal('viewStoryModal')"><span class="material-symbols-outlined">close</span></button></div><div style="flex:1; position:relative; overflow:hidden; display:flex; justify-content:center; align-items:center; background:#000;"><div class="media-blur-bg" id="view-story-blur"></div><div id="view-story-media-container" style="width:100%; height:100%; display:flex; justify-content:center; align-items:center; position:relative; z-index:1;"></div><div style="position:absolute; top:10%; left:0; width:30%; height:75%; z-index:5;" onclick="window.prevStory()"></div><div style="position:absolute; top:10%; right:0; width:70%; height:75%; z-index:5;" onclick="window.nextStory()"></div></div><div class="story-reaction-bar" id="story-reaction-bar"><input type="text" id="story-reply-input" class="story-reply-input" placeholder="Mesaj gönder..."><button class="story-react-btn" onclick="window.sendStoryReaction('🔥')">🔥</button><button class="story-react-btn" onclick="window.sendStoryReaction('❤️')">❤️</button><button class="story-send-btn" onclick="window.sendStoryReaction('text')"><span class="material-symbols-outlined" style="color:black; font-size:20px;">send</span></button></div><div id="btn-delete-story" style="position:absolute; bottom:80px; left:50%; transform:translateX(-50%); z-index:20; display:none;"><button onclick="window.deleteStoryDB()" style="background:rgba(255,71,87,0.8); color:white; border:none; padding:10px 20px; border-radius:20px; font-weight:bold; cursor:pointer;"><span class="material-symbols-outlined" style="vertical-align:middle; font-size:18px;">delete</span> Bu Hikayeyi Sil</button></div></div></div>
 
     <script>
-        // ZAMAN HESAPLAMA FONKSİYONU
         window.timeAgo = function(timeMs) {
             if(!timeMs) return "";
             const seconds = Math.floor((Date.now() - timeMs) / 1000);
@@ -316,14 +476,31 @@
         }
 
         function openModal(id) { document.getElementById(id).classList.add('active'); document.body.style.overflow = 'hidden'; }
-        function closeModal(id) { document.getElementById(id).classList.remove('active'); document.body.style.overflow = 'auto'; const modal = document.getElementById(id); if(modal) { modal.querySelectorAll('video').forEach(vid => { vid.pause(); }); } if(id === 'viewStoryModal') { clearTimeout(window.storyTimeout); } }
+        function closeModal(id) { 
+            document.getElementById(id).classList.remove('active'); 
+            document.body.style.overflow = 'auto'; 
+            const modal = document.getElementById(id); 
+            if(modal) { 
+                modal.querySelectorAll('video').forEach(vid => { vid.pause(); }); 
+                modal.querySelectorAll('audio').forEach(aud => { aud.pause(); }); 
+            } 
+            if(id === 'viewStoryModal') { clearTimeout(window.storyTimeout); } 
+            if(id === 'chatRoomModal' && window.chatDocUnsubscribe) { window.chatDocUnsubscribe(); window.chatDocUnsubscribe = null; } 
+            if(id === 'commentsModal') { window.cancelCommentReply(); }
+        }
         document.querySelectorAll('.modal-overlay').forEach(m => { m.addEventListener('click', (e) => { if(e.target === m && m.id !== 'splash-screen') closeModal(m.id); }); });
+        
+        window.switchMsgTab = function(tab) {
+            document.getElementById('tab-dms').classList.remove('active'); document.getElementById('tab-channels').classList.remove('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+            document.getElementById('dm-content').style.display = tab === 'dms' ? 'flex' : 'none';
+            document.getElementById('channels-content').style.display = tab === 'channels' ? 'flex' : 'none';
+        }
         
         window.openExplore = () => { openModal('exploreModal'); if(window.renderExploreGrid) window.renderExploreGrid(); }
         window.openReels = () => { openModal('reelsModal'); if(window.renderReels) window.renderReels(); }
         window.openShareModal = function() { openModal('shareModal'); const c = document.getElementById('share-list-container'); if(c) c.innerHTML = '<div style="padding:30px; text-align:center; color:gray;">Bağlantı kopyalandı!</div>'; if(window.activeShareUrl) navigator.clipboard.writeText(window.activeShareUrl).catch(e=>{}); }
 
-        // BİLDİRİMLERİ AÇMA VE PUSH İZNİ İSTEME (PROFIL ICIN)
         window.openNotifications = () => { 
             openModal('notificationsModal'); 
             const dot = document.getElementById('noti-dot'); if(dot) dot.style.display='none'; 
@@ -332,6 +509,8 @@
             }
             if(window.loadNotifications) window.loadNotifications(); 
         }
+        
+        window.openMessages = () => { openModal('messagesModal'); if(window.loadDMs) window.loadDMs(); if(window.loadNotes) window.loadNotes(); if(window.loadChannels) window.loadChannels(); }
 
         function hideSplash() { sessionStorage.setItem("swinder_splashed", "true"); const spl = document.getElementById('splash-screen'); if(spl) { spl.style.opacity = '0'; setTimeout(() => spl.style.display = 'none', 400); } }
         setTimeout(() => { hideSplash(); }, 1500);
@@ -339,10 +518,22 @@
         window.isVideo = function(url) { if(!url) return false; return url.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i) !== null || url.includes('video'); }
         window.getVideoThumbnail = function(url) { if(!url) return ''; if(window.isVideo(url)) return url.replace(/\.(mp4|webm|ogg|mov)(\?.*)?$/i, ".jpg$2"); return url; }
 
+        window.updateCarouselIndicator = function(carouselEl, postId) {
+            const scrollLeft = carouselEl.scrollLeft;
+            const width = carouselEl.offsetWidth;
+            const index = Math.round(scrollLeft / width);
+            const dots = document.querySelectorAll(`#dots-${postId} .carousel-dot`);
+            dots.forEach((dot, i) => {
+                if(i === index) dot.classList.add('active');
+                else dot.classList.remove('active');
+            });
+        }
+
         const editThemeEl = document.getElementById('edit-theme');
         if(editThemeEl) { editThemeEl.addEventListener('change', function(e) { document.body.className = ''; if(e.target.value !== 'normal') { document.body.classList.add('theme-' + e.target.value); } }); }
     </script>
 
+    <!-- ROBUST FIREBASE VE JS MANTIĞI -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
         import { getAuth, updateProfile, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -362,7 +553,19 @@
         let currentUserId = null; let isAdmin = false; let currentUserProfile = null; window.activeInteractPostId = null; window.activeShareUrl = null;
         window.activeInteractStoryId = null; window.activeStoryOwner = null; window.currentStoryGroup = []; window.currentStoryIndex = 0; window.storyTimeout = null;
 
-        // PUSH NOTIFICATION GÖNDERME FONKSİYONU
+        window.activeCommentReplyId = null; 
+        window.activeCommentReplyName = null;
+        window.activeChatId = null; let messagesUnsubscribe = null; window.chatDocUnsubscribe = null; window.isChannelMode = false;
+
+        window.currentProfileTab = 'posts';
+        window.switchMyTab = function(tabName) {
+            window.currentProfileTab = tabName;
+            document.getElementById('tab-btn-posts').classList.remove('active');
+            document.getElementById('tab-btn-archive').classList.remove('active');
+            document.getElementById(`tab-btn-${tabName}`).classList.add('active');
+            window.renderProfileGrid();
+        }
+
         window.sendSystemPush = function(title, body) {
             if (!("Notification" in window)) return;
             if (Notification.permission === "granted") {
@@ -383,6 +586,51 @@
                 const postSnap = await getDocs(collection(db, "gonderiler")); window.globalPosts = []; 
                 postSnap.forEach(doc => { window.globalPosts.push({ id: doc.id, ...doc.data() }); });
                 window.globalPosts.sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+            } catch(e) {}
+        }
+
+        document.getElementById('btn-submit-note')?.addEventListener('click', async () => {
+            const user = auth.currentUser; if(!user) return;
+            const input = document.getElementById('note-input'); const text = input.value.trim();
+            if(!text) return alert("Bir şeyler yazmalısın.");
+            try {
+                document.getElementById('btn-submit-note').innerText = "Paylaşılıyor...";
+                const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+                await addDoc(collection(db, "notlar"), { uid: user.uid, username: user.displayName, text: text, createdAt: new Date(), expiresAt: expiresAt });
+                input.value = ""; closeModal('addNoteModal'); window.loadNotes();
+            } catch(e) { alert("Hata: " + e.message); } finally { document.getElementById('btn-submit-note').innerText = "Paylaş"; }
+        });
+
+        window.loadNotes = async function() {
+            const container = document.getElementById('dm-notes-container'); if(!container) return;
+            const myAvatar = currentUserProfile?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
+            document.getElementById('my-note-avatar').style.backgroundImage = `url('${myAvatar}')`;
+            
+            const children = container.querySelectorAll('.dm-note-item:not(:first-child)');
+            children.forEach(c => c.remove());
+            
+            try {
+                const snap = await getDocs(query(collection(db, "notlar"), where("expiresAt", ">", new Date())));
+                let notes = []; snap.forEach(d => notes.push({id: d.id, ...d.data()}));
+                notes.sort((a,b) => b.createdAt.seconds - a.createdAt.seconds);
+                
+                let seenUsers = new Set();
+                notes.forEach(note => {
+                    if(note.username !== auth.currentUser.displayName && !seenUsers.has(note.uid)) {
+                        seenUsers.add(note.uid);
+                        const userInfo = window.globalUsersById[note.uid];
+                        if(userInfo) {
+                            const av = userInfo.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
+                            container.insertAdjacentHTML('beforeend', `
+                                <div class="dm-note-item" onclick="closeModal('messagesModal'); window.openUserProfile('${note.username}')">
+                                    <div class="dm-note-bubble">${note.text}</div>
+                                    <div class="dm-note-avatar no-ring" style="background-image:url('${av.replace(/'/g, "\\'")}');"></div>
+                                    <span style="font-size:11px; color:gray; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:65px; text-align:center;">${note.username}</span>
+                                </div>
+                            `);
+                        }
+                    }
+                });
             } catch(e) {}
         }
 
@@ -422,6 +670,39 @@
             }
         }
 
+        window.toggleArchivePostDB = async function() {
+            if(!window.activeInteractPostId) return;
+            const postData = window.globalPosts.find(p => p.id === window.activeInteractPostId);
+            if(!postData) return;
+            
+            const isArchived = postData.isArchived || false;
+            const confirmMsg = isArchived ? "Gönderi profiline geri yüklenecek. Emin misin?" : "Gönderi arşivlenecek ve sadece sen görebileceksin. Emin misin?";
+            
+            if(confirm(confirmMsg)) {
+                try {
+                    await updateDoc(doc(db, "gonderiler", window.activeInteractPostId), { isArchived: !isArchived });
+                    postData.isArchived = !isArchived;
+                    closeModal('postDetailModal');
+                    if(window.renderProfileGrid) window.renderProfileGrid();
+                    if(window.renderExploreGrid) window.renderExploreGrid();
+                    alert(isArchived ? "Gönderi profiline geri getirildi." : "Gönderi başarıyla arşivlendi.");
+                } catch(e) { alert("Hata: " + e.message); }
+            }
+        }
+
+        document.getElementById('btn-submit-story')?.addEventListener('click', async () => { 
+            const user = auth.currentUser; if (!user) return; 
+            const fileInput = document.getElementById('story-file'); const file = fileInput.files[0]; 
+            const isCloseFriends = document.getElementById('story-close-friends-toggle').checked;
+            if (!file) return alert("Dosya seçin!"); 
+            document.getElementById('btn-submit-story').innerText = "Yükleniyor..."; 
+            try { 
+                const imageUrl = await window.uploadMedia(file); 
+                await addDoc(collection(db, "hikayeler"), { imageUrl, username: user.displayName, uid: user.uid, isCloseFriends: isCloseFriends, createdAt: new Date() }); 
+                closeModal('addStoryModal'); fileInput.value = ""; 
+            } catch (e) { alert("Hata: " + e.message); } finally { document.getElementById('btn-submit-story').innerText = "Paylaş"; } 
+        });
+
         window.openUserStory = async function(username, avatarUrl) {
             try {
                 const snap = await getDocs(query(collection(db, "hikayeler"), where("username", "==", username)));
@@ -433,9 +714,20 @@
                 let storyDocs = [];
                 snap.forEach(doc => {
                     const data = doc.data();
-                    const timeMs = data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now();
-                    storyDocs.push({id: doc.id, url: data.imageUrl, timeMs: timeMs});
+                    const isMe = auth.currentUser && data.username === auth.currentUser.displayName;
+                    const ownerProfile = window.globalUsersById[data.uid];
+                    
+                    let canSee = true;
+                    if(data.isCloseFriends && !isMe) {
+                        const ownerCF = ownerProfile?.closeFriends || [];
+                        if(!ownerCF.includes(auth.currentUser.uid)) canSee = false;
+                    }
+                    if(canSee) {
+                        const timeMs = data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now();
+                        storyDocs.push({id: doc.id, url: data.imageUrl, timeMs: timeMs});
+                    }
                 });
+                if(storyDocs.length === 0) return;
                 storyDocs.sort((a,b) => a.timeMs - b.timeMs);
                 window.viewGroupedStory(encodeURIComponent(username), encodeURIComponent(avatarUrl), encodeURIComponent(JSON.stringify(storyDocs)));
             } catch(e) {}
@@ -461,16 +753,65 @@
 
         window.renderReels = function() {
             const rc = document.getElementById('reels-container'); if(!rc) return; rc.innerHTML = ''; 
-            if(window.globalPosts.length === 0) { rc.innerHTML = '<div style="color:white; text-align:center; padding-top:50vh;">Gönderi yok.</div>'; return; }
-            window.globalPosts.forEach(data => {
-                const pInfo = window.globalUsersByName[data.username] || {}; const av = pInfo.avatar ? `url('${pInfo.avatar}')` : `url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100')`; const likedClass = (auth.currentUser && data.likedBy && data.likedBy.includes(auth.currentUser.displayName)) ? 'liked' : ''; 
+            const unarchivedPosts = window.globalPosts.filter(p => !p.isArchived);
+            if(unarchivedPosts.length === 0) { rc.innerHTML = '<div style="color:white; text-align:center; padding-top:50vh;">Gönderi yok.</div>'; return; }
+            
+            unarchivedPosts.forEach(data => {
+                const pInfo = window.globalUsersByName[data.username] || {}; 
+                const av = pInfo.avatar ? `url('${pInfo.avatar}')` : `url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100')`; 
+                const likedClass = (auth.currentUser && data.likedBy && data.likedBy.includes(auth.currentUser.displayName)) ? 'liked' : ''; 
                 const isP = (pInfo.isPremium || (data.username || '').toLowerCase().includes('çağatay')) ? instaGoldTick : '';
-                const mediaHtml = window.isVideo(data.imageUrl) ? `<video src="${data.imageUrl}" preload="none" poster="${window.getVideoThumbnail(data.imageUrl)}" loop playsinline style="position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; z-index:1;" onclick="this.muted = !this.muted" ondblclick="window.toggleLikeDB(this.parentElement.querySelector('.btn-like'), '${data.id}', '${data.username}')"></video>` : `<img src="${data.imageUrl}" loading="lazy" decoding="async" style="position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; z-index:1;" ondblclick="window.toggleLikeDB(this.parentElement.querySelector('.btn-like'), '${data.id}', '${data.username}')"/>`;
+                
+                const mediaUrls = data.imageUrls && data.imageUrls.length > 0 ? data.imageUrls : [data.imageUrl];
+                
+                let slidesHtml = ''; let dotsHtml = '';
+                mediaUrls.forEach((url, index) => {
+                    const isVid = window.isVideo(url);
+                    const activeClass = index === 0 ? 'active' : '';
+                    if(mediaUrls.length > 1) dotsHtml += `<div class="carousel-dot ${activeClass}"></div>`;
+                    
+                    if(isVid) {
+                        slidesHtml += `<div class="carousel-slide"><video src="${url}" preload="none" poster="${window.getVideoThumbnail(url)}" loop playsinline style="width:100%; height:100%; object-fit:contain;" onclick="this.muted = !this.muted" ondblclick="window.toggleLikeDB(this.parentElement.parentElement.parentElement.querySelector('.btn-like'), '${data.id}', '${data.username}')"></video></div>`;
+                    } else {
+                        slidesHtml += `<div class="carousel-slide"><img src="${url}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:contain;" ondblclick="window.toggleLikeDB(this.parentElement.parentElement.parentElement.querySelector('.btn-like'), '${data.id}', '${data.username}')"/></div>`;
+                    }
+                });
+
+                let musicHtml = ''; let audioHtml = '';
+                if(data.musicUrl) {
+                    musicHtml = `<div class="music-badge"><span class="material-symbols-outlined">music_note</span> VIP Ses Paneli</div>`;
+                    audioHtml = `<audio class="post-audio" src="${data.musicUrl}" loop preload="none"></audio>`;
+                }
+                
                 const timeMs = data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now();
-                rc.insertAdjacentHTML('beforeend', `<div class="reel-item"><div class="media-blur-bg" style="background-image: url('${data.imageUrl.replace(/'/g, "\\'")}');"></div>${mediaHtml}<div class="reel-overlay"></div><div class="reel-content"><div class="reel-info"><div class="reel-user" data-user="${(data.username || '').replace(/"/g, '&quot;')}" onclick="closeModal('reelsModal'); window.openUserProfile(this.dataset.user)"><div class="reel-avatar" style="background-image:${av};"></div>${data.username}${isP}</div><div class="reel-caption">${data.caption || ''}</div><div style="font-size:11px; color:rgba(255,255,255,0.6); margin-top:4px;">${window.timeAgo(timeMs)} önce</div></div><div class="reel-actions"><button class="reel-action-btn btn-like ${likedClass}" onclick="window.toggleLikeDB(this, '${data.id}', '${data.username}')"><span class="material-symbols-outlined">favorite</span><span class="reel-action-text" id="like-count-${data.id}">${data.likesCount||0}</span></button><button class="reel-action-btn" onclick="window.activeInteractPostId='${data.id}'; window.activeInteractOwner='${data.username}'; window.openCommentsDB();"><span class="material-symbols-outlined">chat_bubble</span></button><button class="reel-action-btn" onclick="window.activeShareUrl='${data.imageUrl}'; window.openShareModal();"><span class="material-symbols-outlined">send</span></button></div></div></div>`);
+
+                rc.insertAdjacentHTML('beforeend', `
+                <div class="reel-item">
+                    <div class="media-blur-bg" style="background-image: url('${mediaUrls[0].replace(/'/g, "\\'")}');"></div>
+                    ${musicHtml}
+                    ${audioHtml}
+                    <div class="carousel-wrapper" onscroll="window.updateCarouselIndicator(this, '${data.id}')">${slidesHtml}</div>
+                    <div class="carousel-indicators" id="dots-${data.id}">${dotsHtml}</div>
+                    <div class="reel-overlay"></div>
+                    <div class="reel-content">
+                        <div class="reel-info">
+                            <div class="reel-user" data-user="${data.username}" onclick="closeModal('reelsModal'); window.openUserProfile(this.dataset.user)">
+                                <div class="reel-avatar" style="background-image:${av};"></div>${data.username}${isP}
+                            </div>
+                            <div class="reel-caption">${data.caption || ''}</div>
+                            <div style="font-size:11px; color:rgba(255,255,255,0.6); margin-top:4px;">${window.timeAgo(timeMs)} önce</div>
+                        </div>
+                        <div class="reel-actions">
+                            <button class="reel-action-btn btn-like ${likedClass}" onclick="window.toggleLikeDB(this, '${data.id}', '${data.username}')"><span class="material-symbols-outlined">favorite</span><span class="reel-action-text" id="like-count-${data.id}">${data.likesCount||0}</span></button>
+                            <button class="reel-action-btn" onclick="window.activeInteractPostId='${data.id}'; window.activeInteractOwner='${data.username}'; window.openCommentsDB();"><span class="material-symbols-outlined">chat_bubble</span></button>
+                            <button class="reel-action-btn" onclick="window.activeShareUrl='${mediaUrls[0]}'; window.openShareModal();"><span class="material-symbols-outlined">send</span></button>
+                        </div>
+                    </div>
+                </div>`);
             });
+
             if(window.reelsObserver) window.reelsObserver.disconnect();
-            window.reelsObserver = new IntersectionObserver((entries) => { entries.forEach(entry => { const vid = entry.target.querySelector('video'); if(vid) { if(entry.isIntersecting) { vid.play().catch(e=>{}); } else { vid.pause(); } } }); }, { threshold: 0.5 });
+            window.reelsObserver = new IntersectionObserver((entries) => { entries.forEach(entry => { const vids = entry.target.querySelectorAll('video'); const audios = entry.target.querySelectorAll('audio'); if(entry.isIntersecting) { vids.forEach(vid => vid.play().catch(e=>{})); audios.forEach(aud => aud.play().catch(e=>{})); } else { vids.forEach(vid => vid.pause()); audios.forEach(aud => aud.pause()); } }); }, { threshold: 0.6 });
             document.querySelectorAll('.reel-item').forEach(item => window.reelsObserver.observe(item));
         }
 
@@ -483,19 +824,61 @@
                 userList.style.display = 'block'; 
                 matchedUsers.forEach(u => { const av = u.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100'; const isP = (u.isPremium || (u.displayName || '').toLowerCase().includes('çağatay')) ? instaGoldTick : ''; userList.insertAdjacentHTML('beforeend', `<div class="list-item" data-user="${(u.displayName || '').replace(/"/g, '&quot;')}" onclick="closeModal('exploreModal'); window.openUserProfile(this.dataset.user)" style="padding: 10px 20px;"><div class="list-avatar" style="background-image: url('${av}'); width: 40px; height: 40px;"></div><div class="list-text"><strong style="color:white; font-size:15px;">${u.displayName}${isP}</strong></div></div>`); }); 
             } else if(userList) { userList.style.display = 'none'; }
-            let filteredPosts = window.globalPosts.filter(p => p.username !== currentName);
+            
+            let filteredPosts = window.globalPosts.filter(p => p.username !== currentName && !p.isArchived);
             if(filterText) filteredPosts = filteredPosts.filter(p => (p.caption||'').toLocaleLowerCase('tr-TR').includes(filterText) || (p.username||'').toLocaleLowerCase('tr-TR').includes(filterText));
             if(filteredPosts.length === 0 && (!filterText || (userList && userList.innerHTML === ''))) { grid.innerHTML = '<div style="grid-column: span 3; text-align: center; color: gray; padding: 40px; font-size: 13px;">Sonuç bulunamadı.</div>'; return;}
-            filteredPosts.forEach(p => { const dataStr = safeEncode(JSON.stringify(p)); const isVid = window.isVideo(p.imageUrl); const bgUrl = isVid ? window.getVideoThumbnail(p.imageUrl) : p.imageUrl; const iconHtml = isVid ? '<span class="material-symbols-outlined grid-video-icon">play_circle</span>' : ''; grid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); });
+            
+            filteredPosts.forEach(p => { 
+                const dataStr = safeEncode(JSON.stringify(p)); 
+                const thumbMediaUrl = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
+                const isVid = window.isVideo(thumbMediaUrl); 
+                const bgUrl = isVid ? window.getVideoThumbnail(thumbMediaUrl) : thumbMediaUrl; 
+                
+                const isMulti = p.imageUrls && p.imageUrls.length > 1;
+                let iconHtml = '';
+                if(isMulti) iconHtml = '<span class="material-symbols-outlined grid-video-icon">collections</span>';
+                else if(isVid) iconHtml = '<span class="material-symbols-outlined grid-video-icon">play_circle</span>';
+                
+                grid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); 
+            });
         }
         window.performSearch = () => window.renderExploreGrid();
 
         window.renderProfileGrid = function() {
             const grid = document.getElementById('my-posts'); if(!grid) return; grid.innerHTML = ''; 
             if(!auth.currentUser || !window.globalPosts) return;
-            const myPosts = window.globalPosts.filter(p => p.username === auth.currentUser.displayName); 
-            const pc = document.getElementById('post-count'); if(pc) pc.innerText = myPosts.length;
-            myPosts.forEach(p => { const dataStr = safeEncode(JSON.stringify(p)); const isVid = window.isVideo(p.imageUrl); const bgUrl = isVid ? window.getVideoThumbnail(p.imageUrl) : p.imageUrl; const iconHtml = isVid ? '<span class="material-symbols-outlined grid-video-icon">play_circle</span>' : ''; grid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); });
+            
+            let myPosts = window.globalPosts.filter(p => p.username === auth.currentUser.displayName); 
+            
+            const publicPostsCount = myPosts.filter(p => !p.isArchived).length;
+            const pc = document.getElementById('post-count'); if(pc) pc.innerText = publicPostsCount;
+            
+            if(window.currentProfileTab === 'posts') {
+                myPosts = myPosts.filter(p => !p.isArchived);
+            } else if (window.currentProfileTab === 'archive') {
+                myPosts = myPosts.filter(p => p.isArchived);
+            }
+            
+            if(myPosts.length === 0) {
+                const emptyMsg = window.currentProfileTab === 'posts' ? "Gönderi yok." : "Arşivin boş.";
+                grid.innerHTML = `<div style="grid-column: span 3; text-align: center; color: gray; padding: 40px; font-size: 13px;">${emptyMsg}</div>`; 
+                return;
+            }
+
+            myPosts.forEach(p => { 
+                const dataStr = safeEncode(JSON.stringify(p)); 
+                const thumbMediaUrl = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
+                const isVid = window.isVideo(thumbMediaUrl); 
+                const bgUrl = isVid ? window.getVideoThumbnail(thumbMediaUrl) : thumbMediaUrl; 
+                
+                const isMulti = p.imageUrls && p.imageUrls.length > 1;
+                let iconHtml = '';
+                if(isMulti) iconHtml = '<span class="material-symbols-outlined grid-video-icon">collections</span>';
+                else if(isVid) iconHtml = '<span class="material-symbols-outlined grid-video-icon">play_circle</span>';
+
+                grid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); 
+            });
         }
 
         window.openUserProfile = function(username) {
@@ -504,10 +887,14 @@
             const un = document.getElementById('up-name'); if(un) un.innerHTML = `${username} ${isP}`; 
             const ub = document.getElementById('up-bio'); if(ub) ub.innerText = pInfo.bio || 'Swinder VIP Üyesi'; 
             const ua = document.getElementById('up-avatar'); 
-            if(ua) {
-                ua.style.backgroundImage = pInfo.avatar ? `url('${pInfo.avatar.replace(/'/g, "\\'")}')` : `url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=200')`;
-            }
-            const userPosts = window.globalPosts.filter(p => p.username === username); const upc = document.getElementById('up-post-count'); if(upc) upc.innerText = userPosts.length; const ufc = document.getElementById('up-follower-count'); if(ufc) ufc.innerText = (pInfo.followers || []).length; const ufic = document.getElementById('up-following-count'); if(ufic) ufic.innerText = (pInfo.following || []).length;
+            if(ua) { ua.style.backgroundImage = pInfo.avatar ? `url('${pInfo.avatar.replace(/'/g, "\\'")}')` : `url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=200')`; }
+            
+            const userPosts = window.globalPosts.filter(p => p.username === username && !p.isArchived); 
+            
+            const upc = document.getElementById('up-post-count'); if(upc) upc.innerText = userPosts.length; 
+            const ufc = document.getElementById('up-follower-count'); if(ufc) ufc.innerText = (pInfo.followers || []).length; 
+            const ufic = document.getElementById('up-following-count'); if(ufic) ufic.innerText = (pInfo.following || []).length;
+            
             const btnFollow = document.getElementById('btn-follow-user'); 
             if(btnFollow) { 
                 if(auth.currentUser && auth.currentUser.displayName === username) { 
@@ -515,27 +902,76 @@
                 } else { 
                     btnFollow.style.display = 'block'; 
                     if(currentUserProfile && currentUserProfile.following && currentUserProfile.following.includes(pInfo.uid)) { 
-                        btnFollow.classList.add('following'); 
-                        btnFollow.innerText="Takibi Bırak"; 
-                        btnFollow.style.background="rgba(255,255,255,0.15)"; 
-                        btnFollow.style.color="white"; 
+                        btnFollow.classList.add('following'); btnFollow.innerText="Takibi Bırak"; btnFollow.style.background="rgba(255,255,255,0.15)"; btnFollow.style.color="white"; 
                     } else { 
-                        btnFollow.classList.remove('following'); 
-                        btnFollow.innerText="Takip Et"; 
-                        btnFollow.style.background="var(--primary-gold)"; 
-                        btnFollow.style.color="black"; 
+                        btnFollow.classList.remove('following'); btnFollow.innerText="Takip Et"; btnFollow.style.background="var(--primary-gold)"; btnFollow.style.color="black"; 
                     } 
                 } 
             }
-            const upGrid = document.getElementById('up-grid'); if(upGrid) { upGrid.innerHTML = ''; if(userPosts.length === 0) upGrid.innerHTML = '<div style="grid-column: span 3; text-align: center; color: gray; padding: 30px; font-size:13px;">Gönderi yok.</div>'; userPosts.forEach(p => { const dataStr = safeEncode(JSON.stringify(p)); const isVid = window.isVideo(p.imageUrl); const bgUrl = isVid ? window.getVideoThumbnail(p.imageUrl) : p.imageUrl; const iconHtml = isVid ? '<span class="material-symbols-outlined grid-video-icon">play_circle</span>' : ''; upGrid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); }); }
+
+            const btnCF = document.getElementById('btn-cf-user'); 
+            if(btnCF) { 
+                if(auth.currentUser && auth.currentUser.displayName !== username) { 
+                    btnCF.style.display = 'block'; 
+                    btnCF.dataset.targetUid = pInfo.uid;
+                    const myCFList = currentUserProfile?.closeFriends || [];
+                    if(myCFList.includes(pInfo.uid)) {
+                        btnCF.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Çıkar`;
+                        btnCF.style.background = "rgba(255,255,255,0.1)"; btnCF.style.color = "white";
+                    } else {
+                        btnCF.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Yakın Arkadaş`;
+                        btnCF.style.background = "rgba(46,204,113,0.15)"; btnCF.style.color = "#2ecc71";
+                    }
+                } else { btnCF.style.display = 'none'; }
+            }
+            
+            const upGrid = document.getElementById('up-grid'); if(upGrid) { 
+                upGrid.innerHTML = ''; 
+                if(userPosts.length === 0) upGrid.innerHTML = '<div style="grid-column: span 3; text-align: center; color: gray; padding: 30px; font-size:13px;">Gönderi yok.</div>'; 
+                userPosts.forEach(p => { 
+                    const dataStr = safeEncode(JSON.stringify(p)); 
+                    const thumbMediaUrl = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
+                    const isVid = window.isVideo(thumbMediaUrl); 
+                    const bgUrl = isVid ? window.getVideoThumbnail(thumbMediaUrl) : thumbMediaUrl; 
+                    
+                    const isMulti = p.imageUrls && p.imageUrls.length > 1;
+                    let iconHtml = '';
+                    if(isMulti) iconHtml = '<span class="material-symbols-outlined grid-video-icon">collections</span>';
+                    else if(isVid) iconHtml = '<span class="material-symbols-outlined grid-video-icon">play_circle</span>';
+
+                    upGrid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); 
+                }); 
+            }
             openModal('userProfileModal');
         }
 
         window.openPostDetail = function(postId, dataStr) {
-            const data = JSON.parse(decodeURIComponent(dataStr)); window.activeInteractPostId = postId; window.activeInteractOwner = data.username; window.activeShareUrl = data.imageUrl; 
+            const data = JSON.parse(decodeURIComponent(dataStr)); window.activeInteractPostId = postId; window.activeInteractOwner = data.username; 
+            
+            const mediaUrls = data.imageUrls && data.imageUrls.length > 0 ? data.imageUrls : [data.imageUrl];
+            window.activeShareUrl = mediaUrls[0]; 
             
             const mediaContainer = document.getElementById('pd-media-container'); if(!mediaContainer) return;
-            if(window.isVideo(data.imageUrl)) { mediaContainer.innerHTML = `<video src="${data.imageUrl}" preload="none" poster="${window.getVideoThumbnail(data.imageUrl)}" autoplay loop playsinline controls style="max-width:100%; max-height:100%; position:relative; z-index:1;"></video>`; document.getElementById('pd-blur').style.backgroundImage = 'none'; } else { mediaContainer.innerHTML = `<img src="${data.imageUrl}" loading="lazy" decoding="async" style="max-width:100%; max-height:100%; object-fit:contain; position:relative; z-index:1;" />`; document.getElementById('pd-blur').style.backgroundImage = `url('${data.imageUrl.replace(/'/g, "\\'")}')`; }
+            
+            let slidesHtml = ''; let dotsHtml = '';
+            mediaUrls.forEach((url, index) => {
+                const isVid = window.isVideo(url);
+                const activeClass = index === 0 ? 'active' : '';
+                if(mediaUrls.length > 1) dotsHtml += `<div class="carousel-dot ${activeClass}"></div>`;
+                
+                if(isVid) {
+                    slidesHtml += `<div class="carousel-slide"><video src="${url}" preload="none" poster="${window.getVideoThumbnail(url)}" autoplay loop playsinline controls style="max-width:100%; max-height:100%; position:relative; z-index:1;"></video></div>`;
+                } else {
+                    slidesHtml += `<div class="carousel-slide"><img src="${url}" loading="lazy" decoding="async" style="max-width:100%; max-height:100%; object-fit:contain; position:relative; z-index:1;" /></div>`;
+                }
+            });
+
+            mediaContainer.innerHTML = `<div class="carousel-wrapper" onscroll="window.updateCarouselIndicator(this, 'pd-${data.id}')">${slidesHtml}</div><div class="carousel-indicators" style="bottom:20px;" id="dots-pd-${data.id}">${dotsHtml}</div>`;
+            
+            const bgElement = document.getElementById('pd-blur');
+            if(bgElement) { if(window.isVideo(mediaUrls[0])) bgElement.style.backgroundImage = 'none'; else bgElement.style.backgroundImage = `url('${mediaUrls[0].replace(/'/g, "\\'")}')`; }
+
+            if(data.musicUrl) { mediaContainer.insertAdjacentHTML('beforeend', `<audio autoplay loop src="${data.musicUrl}"></audio> <div class="music-badge"><span class="material-symbols-outlined">music_note</span></div>`); }
             
             let pInfo = window.globalUsersByName[data.username] || {}; 
             const isP = (pInfo.isPremium || (data.username || '').toLowerCase().includes('çağatay')) ? instaGoldTick : ''; 
@@ -553,18 +989,11 @@
 
             const inlineFollowBtn = document.getElementById('pd-btn-inline-follow');
             if(inlineFollowBtn && auth.currentUser) {
-                if(auth.currentUser.displayName === data.username) {
-                    inlineFollowBtn.style.display = 'none';
-                } else {
+                if(auth.currentUser.displayName === data.username) { inlineFollowBtn.style.display = 'none'; } 
+                else {
                     const followingList = currentUserProfile?.following || [];
-                    if(followingList.includes(pInfo.uid)) {
-                        inlineFollowBtn.style.display = 'none'; 
-                    } else {
-                        inlineFollowBtn.style.display = 'block';
-                        inlineFollowBtn.dataset.targetUid = pInfo.uid;
-                        inlineFollowBtn.innerText = "• Takip Et";
-                        inlineFollowBtn.style.color = "#3498db";
-                    }
+                    if(followingList.includes(pInfo.uid)) { inlineFollowBtn.style.display = 'none'; } 
+                    else { inlineFollowBtn.style.display = 'block'; inlineFollowBtn.dataset.targetUid = pInfo.uid; inlineFollowBtn.innerText = "• Takip Et"; inlineFollowBtn.style.color = "#3498db"; }
                 }
             }
 
@@ -573,7 +1002,23 @@
             const pl = document.getElementById('pd-likes'); if(pl) pl.innerText = data.likesCount || 0;
             
             const btnLike = document.getElementById('pd-btn-like'); if(btnLike) { if(auth.currentUser && data.likedBy && data.likedBy.includes(auth.currentUser.displayName)) btnLike.classList.add('liked'); else btnLike.classList.remove('liked'); }
-            const adminControls = document.getElementById('admin-controls'); if(adminControls) adminControls.style.display = (auth.currentUser && (auth.currentUser.email === adminEmail || auth.currentUser.displayName === data.username)) ? 'flex' : 'none'; 
+            
+            const adminControls = document.getElementById('admin-controls'); 
+            if(adminControls) {
+                const isAdminUser = auth.currentUser && (auth.currentUser.email === adminEmail || auth.currentUser.displayName === data.username);
+                adminControls.style.display = isAdminUser ? 'flex' : 'none'; 
+                
+                const btnArchive = document.getElementById('btn-archive-post');
+                if(btnArchive) {
+                    if(auth.currentUser && auth.currentUser.displayName === data.username) {
+                        btnArchive.style.display = 'block';
+                        btnArchive.innerHTML = data.isArchived ? '<span class="material-symbols-outlined">unarchive</span>' : '<span class="material-symbols-outlined">inventory_2</span>';
+                        btnArchive.style.color = data.isArchived ? '#2ecc71' : '#3498db';
+                    } else {
+                        btnArchive.style.display = 'none';
+                    }
+                }
+            }
             
             openModal('postDetailModal');
         }
@@ -581,22 +1026,9 @@
         window.toggleFollowInline = async function(btnElement) {
             const user = auth.currentUser; if(!user) return;
             const targetUid = btnElement.dataset.targetUid; if(!targetUid) return;
-            
-            btnElement.innerText = "Takip Ediliyor";
-            btnElement.style.color = "gray";
-            
-            const myRef = doc(db, "kullanicilar", user.uid); 
-            const targetRef = doc(db, "kullanicilar", targetUid);
-            
-            try {
-                await updateDoc(myRef, { following: arrayUnion(targetUid) }); 
-                await updateDoc(targetRef, { followers: arrayUnion(user.uid) }); 
-                if(currentUserProfile) { 
-                    if(!currentUserProfile.following) currentUserProfile.following=[]; 
-                    currentUserProfile.following.push(targetUid); 
-                }
-                setTimeout(() => { btnElement.style.display = 'none'; }, 1000); 
-            } catch(e){}
+            btnElement.innerText = "Takip Ediliyor"; btnElement.style.color = "gray";
+            const myRef = doc(db, "kullanicilar", user.uid); const targetRef = doc(db, "kullanicilar", targetUid);
+            try { await updateDoc(myRef, { following: arrayUnion(targetUid) }); await updateDoc(targetRef, { followers: arrayUnion(user.uid) }); if(currentUserProfile) { if(!currentUserProfile.following) currentUserProfile.following=[]; currentUserProfile.following.push(targetUid); } setTimeout(() => { btnElement.style.display = 'none'; }, 1000); } catch(e){}
         }
 
         window.toggleLikeDB = async function(btnElement, forcePostId=null, forceOwner=null) {
@@ -607,47 +1039,283 @@
 
         window.openCommentsDB = async function(postId=null) {
             const pId = postId || window.activeInteractPostId; if(!pId) return; window.activeInteractPostId = pId; openModal('commentsModal'); const list = document.getElementById('comments-list'); if(!list) return; list.innerHTML = '<div style="color:gray; text-align:center;">Yükleniyor...</div>';
-            const snap = await getDocs(collection(db, `gonderiler/${pId}/yorumlar`)); list.innerHTML = ''; 
-            if(snap.empty) { list.innerHTML = '<div style="color:gray; text-align:center;">İlk yorumu sen yap!</div>'; return;}
-            let comments = []; snap.forEach(d => comments.push(d.data())); comments.sort((a,b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
-            comments.forEach(data => { const avatar = window.globalUsersByName[data.username]?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100'; list.insertAdjacentHTML('beforeend', `<div class="list-item" style="padding:0; border:none;"><div class="list-avatar" style="background-image:url('${avatar}'); width:36px; height:36px;"></div><div class="list-text"><strong style="color:var(--primary-gold);">${data.username}</strong> <span style="color:white;">${data.text}</span></div></div>`); });
-        }
-        
-        window.submitComment = async function() { 
-            const user = auth.currentUser; if(!user || !window.activeInteractPostId) return; 
-            const text = document.getElementById('new-comment-input').value.trim(); if(!text) return; 
-            document.getElementById('new-comment-input').value = ""; 
-            await addDoc(collection(db, `gonderiler/${window.activeInteractPostId}/yorumlar`), { username: user.displayName, text: text, createdAt: new Date() }); 
-            window.openCommentsDB(window.activeInteractPostId); 
-            if(window.activeInteractOwner && window.activeInteractOwner !== user.displayName) {
-                await addDoc(collection(db, "bildirimler"), { to: window.activeInteractOwner, from: user.displayName, text: `gönderine yorum yaptı: ${text.length > 20 ? text.substring(0,20)+'...' : text}`, createdAt: new Date() });
-            }
-        }
-
-        window.toggleFollowDB = async function(btnElement) { const user = auth.currentUser; if(!user) return; const ut = document.getElementById('up-title'); if(!ut) return; const tName = ut.innerText; const targetUser = window.globalUsersByName[tName]; if(!targetUser) return; const isFollowing = btnElement.classList.contains('following'); const myRef = doc(db, "kullanicilar", user.uid); const targetRef = doc(db, "kullanicilar", targetUser.uid); const countEl = document.getElementById('up-follower-count'); let count = countEl ? parseInt(countEl.innerText) : 0; if(isFollowing) { btnElement.classList.remove('following'); btnElement.innerText = "Takip Et"; btnElement.style.background = "var(--primary-gold)"; btnElement.style.color = "black"; if(countEl) countEl.innerText = count - 1; await updateDoc(myRef, { following: arrayRemove(targetUser.uid) }); await updateDoc(targetRef, { followers: arrayRemove(user.uid) }); if(currentUserProfile && currentUserProfile.following) currentUserProfile.following = currentUserProfile.following.filter(id => id !== targetUser.uid); } else { btnElement.classList.add('following'); btnElement.innerText = "Takibi Bırak"; btnElement.style.background = "rgba(255,255,255,0.15)"; btnElement.style.color = "white"; if(countEl) countEl.innerText = count + 1; await updateDoc(myRef, { following: arrayUnion(targetUser.uid) }); await updateDoc(targetRef, { followers: arrayUnion(user.uid) }); if(currentUserProfile) { if(!currentUserProfile.following) currentUserProfile.following=[]; currentUserProfile.following.push(targetUser.uid); } } }
-
-        window.grantPremium = async function() { if(!isAdmin) return; const tName = document.getElementById('admin-target-user').value.trim(); if(!tName) return alert("Kullanıcı adı girin."); const usersSnap = await getDocs(collection(db, "kullanicilar")); let targetUid = null; usersSnap.forEach(d => { if(d.data().displayName === tName) targetUid = d.id; }); if(!targetUid) return alert("Kullanıcı bulunamadı!"); try { await updateDoc(doc(db, "kullanicilar", targetUid), { isPremium: true }); alert(tName + " VIP yapıldı!"); closeModal('adminModal'); } catch(e) { alert("Hata."); } }
-
-        window.loadNotifications = async function() {
-            const user = auth.currentUser; if(!user) return;
-            const list = document.getElementById('noti-list'); if(!list) return;
-            list.innerHTML = '<div style="color:gray; text-align:center; padding:20px;">Yükleniyor...</div>';
+            
             try {
-                const snap = await getDocs(query(collection(db, "bildirimler"), where("to", "==", user.displayName)));
-                let notis = []; snap.forEach(d => notis.push({id: d.id, ...d.data()}));
-                notis.sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-                list.innerHTML = '';
-                if(notis.length === 0) { list.innerHTML = '<div style="color:gray; text-align:center; padding:20px;">Henüz bildirim yok.</div>'; return; }
-                notis.forEach(noti => {
-                    const fromAvatar = window.globalUsersByName[noti.from]?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
-                    const timeMs = noti.createdAt?.seconds ? noti.createdAt.seconds * 1000 : Date.now();
-                    const timeStr = window.timeAgo ? window.timeAgo(timeMs) : 'az önce';
-                    list.insertAdjacentHTML('beforeend', `<div class="list-item" style="align-items:center; padding:15px 20px;"><div class="list-avatar" style="background-image:url('${fromAvatar.replace(/'/g, "\\'")}');"></div><div class="list-text"><strong style="color:var(--primary-gold);">${noti.from}</strong> <span style="color:rgba(255,255,255,0.85);">${noti.text}</span><div style="font-size:11px; color:gray; margin-top:5px;">${timeStr} önce</div></div></div>`);
+                const snap = await getDocs(collection(db, `gonderiler/${pId}/yorumlar`)); list.innerHTML = ''; 
+                if(snap.empty) { list.innerHTML = '<div style="color:gray; text-align:center;">İlk yorumu sen yap!</div>'; return;}
+                
+                let comments = []; snap.forEach(d => comments.push({id: d.id, ...d.data()})); 
+                comments.sort((a,b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
+                
+                let mainComments = comments.filter(c => !c.parentId);
+                let replies = comments.filter(c => c.parentId);
+                
+                mainComments.forEach(data => { 
+                    const avatar = window.globalUsersByName[data.username]?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100'; 
+                    const likedClass = (auth.currentUser && data.likedBy && data.likedBy.includes(auth.currentUser.displayName)) ? 'liked' : '';
+                    const isP = (window.globalUsersByName[data.username]?.isPremium || data.username.toLowerCase().includes('çağatay')) ? instaGoldTick : '';
+                    
+                    let replyHtml = '';
+                    const myReplies = replies.filter(r => r.parentId === data.id);
+                    if(myReplies.length > 0) {
+                        replyHtml = '<div class="nested-comments-container">';
+                        myReplies.forEach(rData => {
+                            const rAvatar = window.globalUsersByName[rData.username]?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
+                            const rLikedClass = (auth.currentUser && rData.likedBy && rData.likedBy.includes(auth.currentUser.displayName)) ? 'liked' : '';
+                            replyHtml += `
+                                <div class="comment-item">
+                                    <div class="comment-avatar" style="background-image:url('${rAvatar.replace(/'/g, "\\'")}'); width:28px; height:28px;"></div>
+                                    <div class="comment-content">
+                                        <div class="comment-text-box">
+                                            <div class="comment-text"><strong style="color:var(--primary-gold);">${rData.username}</strong> <span style="color:#3498db;">@${data.username}</span> ${rData.text}</div>
+                                            <button class="comment-like-btn ${rLikedClass}" onclick="window.toggleCommentLikeDB(this, '${rData.id}')"><span class="material-symbols-outlined">favorite</span>${rData.likesCount || ''}</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                        replyHtml += '</div>';
+                    }
+
+                    list.insertAdjacentHTML('beforeend', `
+                        <div style="display:flex; flex-direction:column; width:100%;">
+                            <div class="comment-item">
+                                <div class="comment-avatar" style="background-image:url('${avatar.replace(/'/g, "\\'")}');"></div>
+                                <div class="comment-content">
+                                    <div class="comment-text-box">
+                                        <div class="comment-text"><strong style="color:var(--primary-gold);">${data.username}${isP}</strong> ${data.text}</div>
+                                        <button class="comment-like-btn ${likedClass}" onclick="window.toggleCommentLikeDB(this, '${data.id}')"><span class="material-symbols-outlined">favorite</span>${data.likesCount || ''}</button>
+                                    </div>
+                                    <div class="comment-actions">
+                                        <span>${window.timeAgo(data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now())}</span>
+                                        <button class="comment-action-btn" onclick="window.startCommentReply('${data.id}', '${data.username}')">Yanıtla</button>
+                                    </div>
+                                </div>
+                            </div>
+                            ${replyHtml}
+                        </div>
+                    `); 
                 });
             } catch(e) {}
         }
 
-        document.getElementById('btn-submit-post')?.addEventListener('click', async () => { const user = auth.currentUser; if (!user) return; const fileInput = document.getElementById('add-image-file'); const file = fileInput.files[0]; const caption = document.getElementById('add-caption').value; if (!file) return alert("Lütfen galeriden bir fotoğraf veya video seçin!"); const btn = document.getElementById('btn-submit-post'); btn.innerText = "Yükleniyor (Bekleyin)..."; try { const imageUrl = await window.uploadMedia(file); await addDoc(collection(db, "gonderiler"), { imageUrl, caption, username: user.displayName, likesCount: 0, createdAt: new Date() }); closeModal('addModal'); fileInput.value = ""; document.getElementById('add-caption').value = ""; await window.loadAllData(); if(window.renderProfileGrid) window.renderProfileGrid(); } catch (err) { alert("Hata: " + err.message); } finally { btn.innerText = "Paylaş"; } });
+        window.startCommentReply = function(commentId, username) {
+            window.activeCommentReplyId = commentId;
+            window.activeCommentReplyName = username;
+            document.getElementById('replying-indicator-box').classList.add('active');
+            document.getElementById('replying-to-text').innerText = `@${username} yanıtlanıyor...`;
+            document.getElementById('new-comment-input').focus();
+        }
+
+        window.cancelCommentReply = function() {
+            window.activeCommentReplyId = null;
+            window.activeCommentReplyName = null;
+            document.getElementById('replying-indicator-box').classList.remove('active');
+            document.getElementById('new-comment-input').value = "";
+        }
+
+        window.submitComment = async function() { 
+            const user = auth.currentUser; if(!user || !window.activeInteractPostId) return; 
+            const text = document.getElementById('new-comment-input').value.trim(); if(!text) return; 
+            
+            const commentData = { username: user.displayName, text: text, createdAt: new Date(), likesCount: 0, likedBy: [] };
+            if(window.activeCommentReplyId) { commentData.parentId = window.activeCommentReplyId; }
+            
+            try {
+                await addDoc(collection(db, `gonderiler/${window.activeInteractPostId}/yorumlar`), commentData); 
+                window.cancelCommentReply();
+                window.openCommentsDB(window.activeInteractPostId); 
+                
+                const targetUser = window.activeCommentReplyName ? window.activeCommentReplyName : window.activeInteractOwner;
+                if(targetUser && targetUser !== user.displayName) {
+                    const actionTxt = window.activeCommentReplyName ? `yorumuna yanıt verdi: ${text}` : `gönderine yorum yaptı: ${text}`;
+                    await addDoc(collection(db, "bildirimler"), { to: targetUser, from: user.displayName, text: actionTxt, createdAt: new Date() });
+                }
+            } catch(e) { alert("Hata: " + e.message); }
+        }
+
+        window.toggleCommentLikeDB = async function(btnElement, commentId) {
+            const user = auth.currentUser; if(!user || !window.activeInteractPostId || !commentId) return;
+            const isLiked = btnElement.classList.contains('liked'); 
+            const commentRef = doc(db, `gonderiler/${window.activeInteractPostId}/yorumlar/${commentId}`); 
+            try {
+                const snap = await getDoc(commentRef); if(!snap.exists()) return;
+                let currentLikes = snap.data().likesCount || 0;
+                
+                if(isLiked) { 
+                    btnElement.classList.remove('liked'); 
+                    btnElement.innerHTML = `<span class="material-symbols-outlined">favorite</span>${currentLikes - 1 || ''}`;
+                    await updateDoc(commentRef, { likedBy: arrayRemove(user.displayName), likesCount: currentLikes - 1 }); 
+                } else { 
+                    btnElement.classList.add('liked'); 
+                    btnElement.innerHTML = `<span class="material-symbols-outlined">favorite</span>${currentLikes + 1}`;
+                    await updateDoc(commentRef, { likedBy: arrayUnion(user.displayName), likesCount: currentLikes + 1 }); 
+                }
+            } catch(e){}
+        }
+
+        window.toggleFollowDB = async function(btnElement) { const user = auth.currentUser; if(!user) return; const ut = document.getElementById('up-title'); if(!ut) return; const tName = ut.innerText; const targetUser = window.globalUsersByName[tName]; if(!targetUser) return; const isFollowing = btnElement.classList.contains('following'); const myRef = doc(db, "kullanicilar", user.uid); const targetRef = doc(db, "kullanicilar", targetUser.uid); const countEl = document.getElementById('up-follower-count'); let count = countEl ? parseInt(countEl.innerText) : 0; if(isFollowing) { btnElement.classList.remove('following'); btnElement.innerText = "Takip Et"; btnElement.style.background = "var(--primary-gold)"; btnElement.style.color = "black"; if(countEl) countEl.innerText = count - 1; await updateDoc(myRef, { following: arrayRemove(targetUser.uid) }); await updateDoc(targetRef, { followers: arrayRemove(user.uid) }); if(currentUserProfile && currentUserProfile.following) currentUserProfile.following = currentUserProfile.following.filter(id => id !== targetUser.uid); } else { btnElement.classList.add('following'); btnElement.innerText = "Takibi Bırak"; btnElement.style.background = "rgba(255,255,255,0.15)"; btnElement.style.color = "white"; if(countEl) countEl.innerText = count + 1; await updateDoc(myRef, { following: arrayUnion(targetUser.uid) }); await updateDoc(targetRef, { followers: arrayUnion(user.uid) }); if(currentUserProfile) { if(!currentUserProfile.following) currentUserProfile.following=[]; currentUserProfile.following.push(targetUser.uid); } } }
+        
+        window.toggleCloseFriendDB = async function(btnElement) {
+            const user = auth.currentUser; if(!user) return;
+            const targetUid = btnElement.dataset.targetUid; if(!targetUid) return;
+            
+            const myRef = doc(db, "kullanicilar", user.uid); 
+            const myCFList = currentUserProfile?.closeFriends || [];
+            const isAdded = myCFList.includes(targetUid);
+            
+            btnElement.innerText = "İşleniyor...";
+            try {
+                if(isAdded) {
+                    await updateDoc(myRef, { closeFriends: arrayRemove(targetUid) });
+                    currentUserProfile.closeFriends = myCFList.filter(id => id !== targetUid);
+                    btnElement.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Yakın Arkadaş`;
+                    btnElement.style.background = "rgba(46,204,113,0.15)"; btnElement.style.color = "#2ecc71";
+                } else {
+                    await updateDoc(myRef, { closeFriends: arrayUnion(targetUid) });
+                    currentUserProfile.closeFriends.push(targetUid);
+                    btnElement.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Çıkar`;
+                    btnElement.style.background = "rgba(255,255,255,0.1)"; btnElement.style.color = "white";
+                }
+            } catch(e) {}
+        }
+
+        window.grantPremium = async function() { if(!isAdmin) return; const tName = document.getElementById('admin-target-user').value.trim(); if(!tName) return alert("Kullanıcı adı girin."); const usersSnap = await getDocs(collection(db, "kullanicilar")); let targetUid = null; usersSnap.forEach(d => { if(d.data().displayName === tName) targetUid = d.id; }); if(!targetUid) return alert("Kullanıcı bulunamadı!"); try { await updateDoc(doc(db, "kullanicilar", targetUid), { isPremium: true }); alert(tName + " VIP yapıldı!"); closeModal('adminModal'); } catch(e) { alert("Hata."); } }
+
+        window.loadChannels = async function() {
+            const container = document.getElementById('channel-list-container'); if(!container) return;
+            const btnCreate = document.getElementById('btn-create-channel');
+            if(btnCreate) btnCreate.style.display = (currentUserProfile?.isPremium || auth.currentUser?.email === adminEmail) ? 'block' : 'none';
+            
+            try {
+                const snap = await getDocs(collection(db, "kanallar"));
+                container.innerHTML = '';
+                if(snap.empty) { container.innerHTML = '<div style="text-align:center; padding:40px; color:gray;">Henüz yayın kanalı yok.</div>'; return; }
+                
+                let channels = []; snap.forEach(d => channels.push({ id: d.id, ...d.data() }));
+                channels.sort((a,b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+                
+                channels.forEach(ch => {
+                    const chAvatar = ch.ownerAvatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
+                    const isSubbed = ch.subscribers.includes(auth.currentUser?.uid);
+                    container.insertAdjacentHTML('beforeend', `
+                        <div class="list-item channel-item" onclick="window.openChannelRoom('${ch.id}', '${ch.name.replace(/'/g, "\\'")}', '${ch.ownerAvatar.replace(/'/g, "\\'")}', '${ch.ownerId}', ${isSubbed})">
+                            <div class="list-avatar" style="background-image: url('${chAvatar}');"><span class="material-symbols-outlined" style="position:absolute; bottom:-5px; right:-5px; background:var(--primary-gold); color:black; border-radius:50%; font-size:12px; padding:2px;">campaign</span></div>
+                            <div class="list-text">
+                                <strong style="font-size:15px; color:white;">${ch.name}</strong><br>
+                                <span style="color:gray; font-size:13px;">${ch.lastMessage || 'Yeni kanal!'}</span>
+                            </div>
+                        </div>
+                    `);
+                });
+            } catch(e) {}
+        }
+
+        window.openChannelRoom = function(channelId, channelName, channelImg, ownerId, isSubscribed) {
+            closeModal('messagesModal'); window.activeChatId = channelId; window.isChannelMode = true;
+            document.getElementById('chat-header-name').innerText = channelName;
+            document.getElementById('chat-header-avatar').style.backgroundImage = `url('${channelImg}')`;
+            
+            const od = document.getElementById('chat-header-online-dot'); if(od) od.style.display = 'none';
+            const cb = document.getElementById('chat-header-channel-badge'); if(cb) cb.style.display = 'inline-block';
+            
+            const chatInputContainer = document.getElementById('chat-input-container');
+            const readonlyContainer = document.getElementById('channel-readonly-container');
+            const joinContainer = document.getElementById('channel-join-container');
+            const isOwner = auth.currentUser?.uid === ownerId;
+            
+            if(isOwner) { chatInputContainer.style.display = 'flex'; readonlyContainer.style.display = 'none'; joinContainer.style.display = 'none'; } 
+            else if (isSubscribed) { chatInputContainer.style.display = 'none'; readonlyContainer.style.display = 'block'; joinContainer.style.display = 'none'; } 
+            else { chatInputContainer.style.display = 'none'; readonlyContainer.style.display = 'none'; joinContainer.style.display = 'block'; }
+
+            openModal('chatRoomModal'); const chatArea = document.getElementById('chat-messages'); chatArea.innerHTML = '<div style="color:gray; text-align:center; margin-top:20px;">Kanal mesajları yükleniyor...</div>';
+            
+            if(messagesUnsubscribe) messagesUnsubscribe();
+            messagesUnsubscribe = onSnapshot(collection(db, `kanallar/${channelId}/mesajlar`), (snapshot) => {
+                chatArea.innerHTML = ''; let msgs = [];
+                snapshot.forEach(docSnap => msgs.push({id: docSnap.id, ...docSnap.data()}));
+                msgs.sort((a,b) => (a.timestamp?.seconds || 0) - (b.timestamp?.seconds || 0));
+                
+                if(msgs.length === 0) chatArea.innerHTML = '<div style="color:gray; text-align:center; margin-top:20px;">Kanala hoş geldin!</div>';
+                
+                msgs.forEach(msg => {
+                    const isMine = msg.senderId === auth.currentUser.uid;
+                    chatArea.insertAdjacentHTML('beforeend', `<div class="chat-msg ${isMine ? 'mine' : 'theirs'}"><div class="chat-bubble">${msg.text}</div></div>`);
+                });
+                chatArea.scrollTop = chatArea.scrollHeight;
+            });
+        }
+
+        window.joinChannelDB = async function() {
+            if(!window.activeChatId || !auth.currentUser) return;
+            try {
+                await updateDoc(doc(db, "kanallar", window.activeChatId), { subscribers: arrayUnion(auth.currentUser.uid) });
+                document.getElementById('channel-join-container').style.display = 'none';
+                document.getElementById('channel-readonly-container').style.display = 'block';
+                alert("Kanala katıldın!");
+            } catch(e){}
+        }
+
+        window.sendBase64Message = async function(base64Text, shortDesc) { 
+            if(!window.activeChatId || !auth.currentUser) return; 
+            try { 
+                const msgData = { senderId: auth.currentUser.uid, text: base64Text, timestamp: new Date(), read: false }; 
+                if(window.isChannelMode) {
+                    await addDoc(collection(db, `kanallar/${window.activeChatId}/mesajlar`), msgData); 
+                    await updateDoc(doc(db, "kanallar", window.activeChatId), { lastMessage: shortDesc, updatedAt: new Date() });
+                } else {
+                    if(window.activeReplyTo) { msgData.replyTo = window.activeReplyTo; } 
+                    await addDoc(collection(db, `eslesmeler/${window.activeChatId}/mesajlar`), msgData); 
+                    await updateDoc(doc(db, "eslesmeler", window.activeChatId), { lastMessage: shortDesc, updatedAt: new Date(), [`typing.${auth.currentUser.uid}`]: 0 }); 
+                    window.cancelReply(); 
+                    if(window.activeChatPartnerName && window.activeChatPartnerName !== auth.currentUser.displayName) {
+                        let notiText = shortDesc.startsWith("[SES]") ? "sana sesli bir mesaj gönderdi 🎤" : shortDesc.startsWith("[PAYLAŞIM]") ? "sana bir gönderi paylaştı 🖼️" : `sana bir mesaj gönderdi: ${shortDesc.length > 20 ? shortDesc.substring(0,20)+'...' : shortDesc}`;
+                        await addDoc(collection(db, "bildirimler"), { to: window.activeChatPartnerName, from: auth.currentUser.displayName, text: notiText, createdAt: new Date() });
+                    }
+                }
+            } catch(e) {} 
+        }
+        window.sendChatMessage = function() { const input = document.getElementById('chat-input'); if(!input) return; const text = input.value.trim(); if(!text) return; input.value = ""; window.sendBase64Message(text, text); }
+        window.deleteChatRoom = async function() { if(!window.activeChatId) return; if(confirm("Sohbeti kalıcı olarak silmek istediğine emin misin?")) { try { await deleteDoc(doc(db, "eslesmeler", window.activeChatId)); closeModal('chatRoomModal'); window.openMessages(); } catch(e) {} } }
+        let isTypingSync = false; window.onChatInput = function() { if(!window.activeChatId || !auth.currentUser || window.isChannelMode) return; const myUid = auth.currentUser.uid; if(!isTypingSync) { isTypingSync = true; updateDoc(doc(db, "eslesmeler", window.activeChatId), { [`typing.${myUid}`]: Date.now() }).catch(e=>{}); setTimeout(() => { isTypingSync = false; }, 1500); } }
+
+        document.getElementById('btn-submit-post')?.addEventListener('click', async () => { 
+            const user = auth.currentUser; if (!user) return; 
+            const fileInput = document.getElementById('add-image-file'); 
+            const files = fileInput.files; 
+            const caption = document.getElementById('add-caption').value; 
+            const musicUrl = document.getElementById('add-music-url') ? document.getElementById('add-music-url').value.trim() : "";
+            
+            if (files.length === 0) return alert("Lütfen medya (fotoğraf/video) seçin!"); 
+            const btn = document.getElementById('btn-submit-post'); 
+            btn.innerText = "Yükleniyor (Bekleyin)..."; 
+            
+            try { 
+                let uploadedUrls = [];
+                for(let i = 0; i < files.length; i++) {
+                    const url = await window.uploadMedia(files[i]);
+                    uploadedUrls.push(url);
+                }
+                
+                await addDoc(collection(db, "gonderiler"), { 
+                    imageUrls: uploadedUrls,
+                    imageUrl: uploadedUrls[0], 
+                    musicUrl: musicUrl, 
+                    caption: caption, 
+                    username: user.displayName, 
+                    likesCount: 0,
+                    isArchived: false, 
+                    createdAt: new Date() 
+                }); 
+                
+                closeModal('addModal'); 
+                fileInput.value = ""; document.getElementById('add-caption').value = ""; 
+                if(document.getElementById('add-music-url')) document.getElementById('add-music-url').value = "";
+                
+                await window.loadAllData(); 
+                if(window.renderProfileGrid) window.renderProfileGrid(); 
+            } catch (err) { alert("Hata: " + err.message); } finally { btn.innerText = "Paylaş"; } 
+        });
         
         document.getElementById('btn-save-profile')?.addEventListener('click', async () => {
             if(!currentUserId) return; const btn = document.getElementById('btn-save-profile'); btn.innerText = "Kaydediliyor...";
@@ -665,7 +1333,7 @@
             } catch (error) { alert("Hata: " + error.message); btn.innerText = "Kaydet"; }
         });
 
-        // 🔥 EN SON AŞAMA: AUTH SİSTEMİNİ BAŞLAT 🔥
+        // ================= KORUMALI BAŞLATMA (ÇÖKMEYİ ENGELLEYEN YAPI) =================
         onAuthStateChanged(auth, async (user) => {
             try {
                 if (user) {
@@ -675,38 +1343,44 @@
                     
                     const eu = document.getElementById('edit-username'); if(eu) eu.value = safeName;
                     
-                    const snap = await getDoc(doc(db, "kullanicilar", user.uid));
-                    if(snap.exists()) {
-                        currentUserProfile = { uid: user.uid, following: [], followers: [], birthdate: "", profileTheme: "normal", ...snap.data() };
-                        const isP = (currentUserProfile.isPremium || safeName.toLowerCase().includes('çağatay')) ? instaGoldTick : '';
-                        
-                        const dn = document.getElementById('display-name'); if(dn) dn.innerHTML = safeName + isP; 
-                        const bn = document.getElementById('bio-name'); if(bn) bn.innerHTML = safeName + isP; 
-                        
-                        const eb = document.getElementById('edit-birthdate'); if(eb) eb.value = currentUserProfile.birthdate || '';
-                        
-                        const da = document.getElementById('display-avatar'); 
-                        if(da && currentUserProfile.avatar) {
-                            da.style.backgroundImage = `url('${currentUserProfile.avatar}')`;
-                            const ring = document.getElementById('my-profile-ring');
-                            if(ring) ring.onclick = () => window.openUserStory(safeName, currentUserProfile.avatar);
+                    try { await setDoc(doc(db, "kullanicilar", user.uid), { displayName: safeName, email: user.email || "" }, { merge: true }); } catch(e) { console.warn("Veritabanı yazma izni uyarı:", e); }
+                    
+                    try {
+                        const snap = await getDoc(doc(db, "kullanicilar", user.uid));
+                        if(snap.exists()) {
+                            currentUserProfile = { uid: user.uid, following: [], followers: [], closeFriends: [], ghostMode: false, maxDistance: 50, birthdate: "", profileTheme: "normal", ...snap.data() };
+                        } else {
+                            currentUserProfile = { uid: user.uid, following: [], followers: [], closeFriends: [], ghostMode: false, maxDistance: 50, birthdate: "", profileTheme: "normal", displayName: safeName };
                         }
-                        
-                        const bt = document.getElementById('bio-text'); if(bt) bt.innerText = currentUserProfile.bio || '';
-                        const ebio = document.getElementById('edit-bio'); if(ebio) ebio.value = currentUserProfile.bio || '';
-                        const fc = document.getElementById('follower-count'); if(fc) fc.innerText = (currentUserProfile.followers || []).length;
-                        const fic = document.getElementById('following-count'); if(fic) fic.innerText = (currentUserProfile.following || []).length;
-
-                        let savedTheme = currentUserProfile.profileTheme || 'normal';
-                        if(savedTheme !== 'normal' && !currentUserProfile.isPremium && !isAdmin) { savedTheme = 'normal'; }
-                        const et = document.getElementById('edit-theme'); if(et) et.value = savedTheme;
-                        if(savedTheme !== 'normal') { document.body.classList.add('theme-' + savedTheme); }
+                    } catch(e) {
+                        console.warn("Veritabanı okuma izni uyarı:", e);
+                        currentUserProfile = { uid: user.uid, following: [], followers: [], closeFriends: [], ghostMode: false, maxDistance: 50, birthdate: "", profileTheme: "normal", displayName: safeName };
                     }
+                    
+                    const isP = (currentUserProfile.isPremium || safeName.toLowerCase().includes('çağatay')) ? instaGoldTick : '';
+                    const dn = document.getElementById('display-name'); if(dn) dn.innerHTML = safeName + isP; 
+                    const bn = document.getElementById('bio-name'); if(bn) bn.innerHTML = safeName + isP; 
+                    
+                    const eb = document.getElementById('edit-birthdate'); if(eb) eb.value = currentUserProfile.birthdate || '';
+                    
+                    const da = document.getElementById('display-avatar'); 
+                    if(da && currentUserProfile.avatar) {
+                        da.style.backgroundImage = `url('${currentUserProfile.avatar}')`;
+                    }
+                    
+                    const bt = document.getElementById('bio-text'); if(bt) bt.innerText = currentUserProfile.bio || 'Swinder VIP Üyesi';
+                    const ebio = document.getElementById('edit-bio'); if(ebio) ebio.value = currentUserProfile.bio || '';
+                    const fc = document.getElementById('follower-count'); if(fc) fc.innerText = (currentUserProfile.followers || []).length;
+                    const fic = document.getElementById('following-count'); if(fic) fic.innerText = (currentUserProfile.following || []).length;
+
+                    let savedTheme = currentUserProfile.profileTheme || 'normal';
+                    if(savedTheme !== 'normal' && !currentUserProfile.isPremium && !isAdmin) { savedTheme = 'normal'; }
+                    const et = document.getElementById('edit-theme'); if(et) et.value = savedTheme;
+                    if(savedTheme !== 'normal') { document.body.classList.add('theme-' + savedTheme); }
                     
                     await window.loadAllData(); 
                     if(window.renderProfileGrid) window.renderProfileGrid(); 
                     
-                    // PUSH BİLDİRİM DİNLEYİCİSİ (Açılır Bildirimler İçin)
                     let initNoti = true;
                     onSnapshot(query(collection(db, "bildirimler"), where("to", "==", safeName)), (s) => { 
                         if(!s.empty) { const nd = document.getElementById('noti-dot'); if(nd) nd.style.display = 'block'; }
@@ -719,7 +1393,7 @@
                         initNoti = false;
                     });
                 } else { window.location.href = "index.html"; }
-            } catch (error) {} finally { hideSplash(); }
+            } catch (error) { console.error("Kritik Profil Yükleme Hatası:", error); } finally { hideSplash(); }
         });
 
         if ('serviceWorker' in navigator) { 
@@ -728,8 +1402,8 @@
                     const installingWorker = reg.installing;
                     installingWorker.onstatechange = () => {
                         if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                            if(!sessionStorage.getItem('sw_reloaded_v25')) {
-                                sessionStorage.setItem('sw_reloaded_v25', 'true');
+                            if(!sessionStorage.getItem('sw_reloaded_v36')) {
+                                sessionStorage.setItem('sw_reloaded_v36', 'true');
                                 window.location.reload();
                             }
                         }
