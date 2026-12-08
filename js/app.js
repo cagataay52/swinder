@@ -94,6 +94,16 @@ const S = {
 };
 const userByName = (n) => S.byName[n] || null;
 const postOwner = (p) => S.users[p.uid] || userByName(p.username) || { displayName: p.username };
+// Blocking works both ways: hide people I blocked and people who blocked me.
+const isHidden = (uid) => !!uid && !!S.me && uid !== S.me.uid && ((S.me.blocked || []).includes(uid) || (S.users[uid]?.blocked || []).includes(S.me.uid));
+const nameHidden = (n) => { const u = userByName(n); return u ? isHidden(u.uid) : false; };
+const postHidden = (p) => isHidden(postOwner(p).uid);
+const INTERESTS = ["✈️ Seyahat", "🎵 Müzik", "☕ Kahve", "📚 Kitap", "🎬 Sinema", "📷 Fotoğraf", "🏋️ Spor", "🧘 Yoga",
+  "🏔️ Doğa", "🏕️ Kamp", "🌊 Deniz", "🍳 Yemek", "🍣 Sushi", "🍷 Şarap", "🎮 Oyun", "💻 Teknoloji", "🎨 Sanat", "💃 Dans",
+  "🎸 Gitar", "🎉 Parti", "🐶 Hayvanlar", "⚽ Futbol", "🏀 Basketbol", "🥗 Sağlıklı yaşam"];
+const commonInterests = (u) => (u.interests || []).filter((x) => (S.me.interests || []).includes(x));
+const chipsHtml = (u, limit = 99) => (u.interests || []).slice(0, limit).map((x) =>
+  `<span class="chip${u.uid !== S.me.uid && (S.me.interests || []).includes(x) ? " on" : ""}">${esc(x)}</span>`).join("");
 const myName = () => S.me?.displayName || S.auth?.displayName || "";
 const prefs = () => ({ ageMin: 18, ageMax: 60, showMe: "all", ...(S.me?.prefs || {}), maxDistance: S.me?.maxDistance ?? 100 });
 
@@ -144,7 +154,7 @@ function storyGroups() {
   const groups = new Map();
   S.stories.forEach((s) => {
     const owner = S.users[s.uid] || userByName(s.username);
-    if (!owner) return;
+    if (!owner || isHidden(owner.uid)) return;
     if (s.isCloseFriends && owner.uid !== S.me.uid && !(owner.closeFriends || []).includes(S.me.uid)) return;
     if (!groups.has(owner.uid)) groups.set(owner.uid, { user: owner, items: [] });
     groups.get(owner.uid).items.push(s);
@@ -171,7 +181,7 @@ function renderStories() {
 function candidates() {
   const p = prefs();
   return Object.values(S.users).filter((u) => {
-    if (!u.displayName || u.uid === S.me.uid || S.swiped.has(u.uid)) return false;
+    if (!u.displayName || u.uid === S.me.uid || S.swiped.has(u.uid) || isHidden(u.uid)) return false;
     if (u.ghostMode && !S.likedMe.has(u.uid)) return false;
     const d = distanceKm(S.me, u);
     if (d != null && d > p.maxDistance) return false;
@@ -179,14 +189,17 @@ function candidates() {
     if (a && (a < p.ageMin || a > p.ageMax)) return false;
     if (p.showMe !== "all" && u.gender && u.gender !== p.showMe) return false;
     return true;
-  }).sort((a, b) => S.likedMe.has(b.uid) - S.likedMe.has(a.uid) || (b.isPremium ? 1 : 0) - (a.isPremium ? 1 : 0) || Math.random() - 0.5);
+  }).map((u) => ({ u, r: Math.random() }))
+    .sort((a, b) => S.likedMe.has(b.u.uid) - S.likedMe.has(a.u.uid) || commonInterests(b.u).length - commonInterests(a.u).length
+      || (b.u.isPremium ? 1 : 0) - (a.u.isPremium ? 1 : 0) || a.r - b.r)
+    .map((x) => x.u);
 }
 function photosOf(u) {
   const list = [];
   if (safeUrl(u.avatar)) list.push(u.avatar);
   (u.photos || []).forEach((x) => safeUrl(x) && list.push(x));
-  S.posts.filter((p) => !p.isArchived && (p.uid === u.uid || p.username === u.displayName)).forEach((p) => p.imageUrls.forEach((x) => !isVideo(x) && list.push(x)));
-  return [...new Set(list)].slice(0, 6).concat(list.length ? [] : [DEFAULT_AVATAR]);
+  S.posts.filter((p) => !p.isArchived && !postHidden(p) && (p.uid === u.uid || p.username === u.displayName)).forEach((p) => p.imageUrls.forEach((x) => !isVideo(x) && list.push(x)));
+  return [...new Set(list)].slice(0, 9).concat(list.length ? [] : [DEFAULT_AVATAR]);
 }
 function buildDeck() {
   S.deck = candidates();
@@ -214,6 +227,7 @@ function makeCard(u) {
       ${S.likedMe.has(u.uid) ? `<div class="meta" style="color:var(--gold)"><span class="material-symbols-outlined filled" style="font-size:16px">favorite</span>Seni beğendi</div>` : ""}
       ${d != null ? `<div class="meta"><span class="material-symbols-outlined" style="font-size:16px">location_on</span>${Math.max(1, Math.round(d))} km uzakta</div>` : ""}
       ${u.bio ? `<div class="bio">${esc(u.bio)}</div>` : ""}
+      ${(u.interests || []).length ? `<div class="chips card-chips">${chipsHtml(u, 4)}</div>` : ""}
     </div>
     <button class="info-btn" data-action="card-profile"><span class="material-symbols-outlined" style="font-size:20px">arrow_upward</span></button>`;
   el._photos = photos;
@@ -389,16 +403,17 @@ function renderExplore() {
   const q = $("#search-input").value.trim().toLowerCase();
   const body = $("#explore-body");
   if (q) {
-    const users = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && (u.displayName.toLowerCase().includes(q) || (u.bio || "").toLowerCase().includes(q)));
-    const posts = S.posts.filter((p) => !p.isArchived && (p.caption || "").toLowerCase().includes(q));
+    const users = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !isHidden(u.uid) && (u.displayName.toLowerCase().includes(q) || (u.interests || []).some((x) => x.toLowerCase().includes(q)) || u.displayName.toLowerCase().includes(q) || (u.bio || "").toLowerCase().includes(q)));
+    const posts = S.posts.filter((p) => !p.isArchived && !postHidden(p) && (p.caption || "").toLowerCase().includes(q));
     body.innerHTML = (users.length ? users.map(userRow).join("") : "") +
       (posts.length ? `<div class="section-title">Gönderiler</div><div class="grid">${posts.map(postTile).join("")}</div>` : "") +
       (!users.length && !posts.length ? `<div class="empty">Sonuç bulunamadı.</div>` : "");
     return;
   }
   const following = new Set(S.me.following || []);
-  const suggest = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !following.has(u.uid)).slice(0, 12);
-  const posts = S.posts.filter((p) => !p.isArchived && p.uid !== S.me.uid && p.username !== myName())
+  const suggest = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !following.has(u.uid) && !isHidden(u.uid))
+    .sort((a, b) => commonInterests(b).length - commonInterests(a).length).slice(0, 12);
+  const posts = S.posts.filter((p) => !p.isArchived && !postHidden(p) && p.uid !== S.me.uid && p.username !== myName())
     .map((p) => ({ p, score: p.likesCount + (isVideo(p.imageUrls[0]) ? 15 : 0) - (Date.now() - p.createdAt) / 36e5 / 6 }))
     .sort((a, b) => b.score - a.score).map((x) => x.p);
   body.innerHTML = (suggest.length ? `<div class="section-title">Senin için öneriler</div><div class="matches-strip">${suggest.map((u) =>
@@ -415,8 +430,8 @@ function userRow(u, extra = "") {
 let reelObserver;
 function renderReels() {
   const box = $("#reels");
-  let list = S.posts.filter((p) => !p.isArchived && isVideo(p.imageUrls[0]));
-  if (list.length < 3) list = list.concat(S.posts.filter((p) => !p.isArchived && !isVideo(p.imageUrls[0])));
+  let list = S.posts.filter((p) => !p.isArchived && !postHidden(p) && isVideo(p.imageUrls[0]));
+  if (list.length < 3) list = list.concat(S.posts.filter((p) => !p.isArchived && !postHidden(p) && !isVideo(p.imageUrls[0])));
   if (box.dataset.sig === list.map((p) => p.id).join()) { playVisibleReel(); return; }
   box.dataset.sig = list.map((p) => p.id).join();
   if (!list.length) { box.innerHTML = `<div class="empty" style="height:100%"><span class="material-symbols-outlined">movie</span>Henüz Reels yok. İlk videoyu sen paylaş!</div>`; return; }
@@ -528,7 +543,7 @@ async function openComments(id) {
   const load = async () => {
     const list = await api.getComments(id).catch(() => []);
     $("#cm-list").innerHTML = (p.caption ? commentHtml({ username: p.username, text: p.caption, createdAt: p.createdAt }) + '<hr style="border:0;border-top:1px solid var(--border);margin:6px 0">' : "") +
-      (list.length ? list.map(commentHtml).join("") : '<div class="empty" style="padding:20px">Henüz yorum yok. İlk yorumu sen yap.</div>');
+      (list.filter((c) => !isHidden(c.uid) && !nameHidden(c.username)).length ? list.filter((c) => !isHidden(c.uid) && !nameHidden(c.username)).map(commentHtml).join("") : '<div class="empty" style="padding:20px">Henüz yorum yok. İlk yorumu sen yap.</div>');
   };
   await load();
   $("#cm-form").onsubmit = async (e) => {
@@ -545,7 +560,7 @@ function commentHtml(c) {
 }
 function sharePost(id) {
   const targets = [...S.chats.map((c) => S.users[c.users.find((x) => x !== S.me.uid)]), ...(S.me.following || []).map((u) => S.users[u])]
-    .filter(Boolean).filter((u, i, a) => a.findIndex((x) => x.uid === u.uid) === i);
+    .filter(Boolean).filter((u, i, a) => !isHidden(u.uid) && a.findIndex((x) => x.uid === u.uid) === i);
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Gönder</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
     <div class="sheet-body" style="padding:6px 0">
       <button class="list-btn" data-action="copy-link" data-id="${esc(id)}"><span class="material-symbols-outlined">link</span>Bağlantıyı kopyala</button>
@@ -559,9 +574,90 @@ function postMenu(id) {
   openSheet(`<div class="sheet-body" style="padding:0">
     ${mine ? `<button class="list-btn" data-action="archive-post" data-id="${esc(id)}"><span class="material-symbols-outlined">inventory_2</span>${p.isArchived ? "Arşivden çıkar" : "Arşivle"}</button>
       <button class="list-btn danger" data-action="delete-post" data-id="${esc(id)}"><span class="material-symbols-outlined">delete</span>Sil</button>` :
-      `<button class="list-btn" data-action="open-profile" data-uid="${esc(postOwner(p).uid || "")}"><span class="material-symbols-outlined">person</span>Profile git</button>`}
+      `<button class="list-btn" data-action="open-profile" data-uid="${esc(postOwner(p).uid || "")}"><span class="material-symbols-outlined">person</span>Profile git</button>
+       <button class="list-btn danger" data-action="report" data-uid="${esc(postOwner(p).uid || "")}" data-post="${esc(id)}"><span class="material-symbols-outlined">flag</span>Şikayet et</button>`}
     <button class="list-btn" data-action="copy-link" data-id="${esc(id)}"><span class="material-symbols-outlined">link</span>Bağlantıyı kopyala</button>
     <button class="list-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span>İptal</button></div>`, { center: true });
+}
+
+// ---------------------------------------------------------------- BLOCK / REPORT
+function userMenu(uid) {
+  const u = S.users[uid]; if (!u || uid === S.me.uid) return;
+  const iBlocked = (S.me.blocked || []).includes(uid);
+  openSheet(`<div class="sheet-body" style="padding:0">
+    ${isHidden(uid) ? "" : `<button class="list-btn" data-action="message" data-uid="${esc(uid)}"><span class="material-symbols-outlined">send</span>Mesaj gönder</button>`}
+    <button class="list-btn" data-action="copy-user" data-uid="${esc(uid)}"><span class="material-symbols-outlined">link</span>Profil bağlantısını kopyala</button>
+    <button class="list-btn danger" data-action="report" data-uid="${esc(uid)}"><span class="material-symbols-outlined">flag</span>Şikayet et</button>
+    <button class="list-btn danger" data-action="${iBlocked ? "unblock" : "block"}" data-uid="${esc(uid)}"><span class="material-symbols-outlined">block</span>${iBlocked ? "Engeli kaldır" : "Engelle"}</button>
+    <button class="list-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span>İptal</button></div>`, { center: true });
+}
+async function blockUser(uid, { silent = false } = {}) {
+  const u = S.users[uid]; if (!u) return;
+  if (!silent && !confirm(`${u.displayName} engellensin mi?\n\nProfilini, gönderilerini ve hikayelerini görmeyeceksin; sana mesaj atamayacak ve seni bulamayacak. Takipleriniz kaldırılır.`)) return;
+  try {
+    await api.setBlocked(uid, true);
+    const me = S.me;
+    me.blocked = [...new Set([...(me.blocked || []), uid])];
+    ["following", "followers", "closeFriends"].forEach((k) => (me[k] = (me[k] || []).filter((x) => x !== uid)));
+    u.followers = (u.followers || []).filter((x) => x !== me.uid); u.following = (u.following || []).filter((x) => x !== me.uid);
+    closeSheet(); toast(silent ? `Şikayetin alındı, ${u.displayName} engellendi` : `${u.displayName} engellendi`);
+    S.deck = S.deck.filter((x) => x.uid !== uid); $(`#deck .card[data-uid="${CSS.escape(uid)}"]`)?.remove(); bindTopCard();
+    $("#reels").dataset.sig = "";
+    if (S.chatId && S.chatMeta && otherOf(S.chatMeta).uid === uid) { closeChat(); }
+    route();
+  } catch (e) { console.error(e); toast("Engellenemedi: " + (e.code || e.message)); }
+}
+async function unblockUser(uid) {
+  try {
+    await api.setBlocked(uid, false);
+    S.me.blocked = (S.me.blocked || []).filter((x) => x !== uid);
+    closeSheet(); toast("Engel kaldırıldı"); $("#reels").dataset.sig = ""; route();
+    if (S.chatId) openChat(S.chatId);
+  } catch (e) { toast("İşlem başarısız: " + (e.code || e.message)); }
+}
+const REPORT_REASONS = ["Sahte profil / dolandırıcılık", "Uygunsuz fotoğraf veya içerik", "Taciz veya zorbalık", "Spam", "18 yaşından küçük olabilir", "Nefret söylemi", "Diğer"];
+function reportSheet(uid, postId) {
+  const u = S.users[uid]; if (!u) return;
+  openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>${postId ? "Gönderiyi şikayet et" : "Şikayet et"}</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="sheet-body">
+      <p class="muted" style="font-size:13px;margin-bottom:12px">Şikayetin gizlidir; ${esc(u.displayName)} kimin şikayet ettiğini görmez.</p>
+      <div class="chips" id="rp-reasons" style="margin-bottom:14px">${REPORT_REASONS.map((r) => `<button class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join("")}</div>
+      <textarea class="field" id="rp-details" maxlength="500" placeholder="Ek açıklama (isteğe bağlı)"></textarea>
+      ${(S.me.blocked || []).includes(uid) ? "" : `<div class="row" style="justify-content:space-between;margin-bottom:16px"><div><b>Bu kişiyi engelle</b><br><small class="muted">Seni bir daha göremez ve mesaj atamaz</small></div><label class="switch"><input type="checkbox" id="rp-block" checked><span></span></label></div>`}
+      <button class="btn primary block" id="rp-go">Şikayeti gönder</button>
+    </div>`);
+  let reason = "";
+  $$("#rp-reasons .chip").forEach((c) => (c.onclick = () => { reason = c.dataset.r; $$("#rp-reasons .chip").forEach((x) => x.classList.toggle("on", x === c)); }));
+  $("#rp-go").onclick = (e) => busy(e.currentTarget, "Gönderiliyor...", async () => {
+    if (!reason) return toast("Bir neden seç");
+    await api.report({ targetId: uid, postId, reason, details: $("#rp-details").value.trim() });
+    const block = $("#rp-block")?.checked;
+    if (block) return blockUser(uid, { silent: true });
+    closeSheet(); toast("Şikayetin alındı, teşekkürler");
+  });
+}
+function listBlocked() {
+  const ids = S.me.blocked || [];
+  openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Engellenen hesaplar</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="sheet-body" style="padding:4px 0">${ids.map((i) => S.users[i]).filter(Boolean).map((u) =>
+      `<div class="user-row"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t"><b>${esc(u.displayName)}</b></div><button class="btn" data-action="unblock" data-uid="${esc(u.uid)}">Engeli kaldır</button></div>`).join("")
+      || '<div class="empty">Engellediğin kimse yok.</div>'}</div>`);
+}
+async function openReports() {
+  openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Şikayetler</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="sheet-body" id="rp-list"><div class="spinner"></div></div>`, { full: true });
+  let list;
+  try { list = await api.getReports(); } catch (e) { $("#rp-list").innerHTML = `<div class="empty">Şikayetler okunamadı (${esc(e.code || e.message)}).</div>`; return; }
+  const name = (id) => esc(S.users[id]?.displayName || id);
+  $("#rp-list").innerHTML = list.map((r) => `<div style="padding:12px 0;border-bottom:1px solid var(--border);font-size:14px;${r.status !== "open" ? "opacity:.5" : ""}">
+      <div class="row" style="justify-content:space-between"><b data-action="open-profile" data-uid="${esc(r.targetId)}" style="cursor:pointer">${name(r.targetId)}</b><small class="muted">${timeAgo(r.createdAt)}</small></div>
+      <div style="color:var(--nope);margin:4px 0">${esc(r.reason)}</div>
+      ${r.details ? `<div class="muted">${esc(r.details)}</div>` : ""}
+      <small class="muted">Şikayet eden: ${name(r.reporterId)}${r.postId ? ` · <a data-action="open-post" data-id="${esc(r.postId)}" style="color:#0095f6;cursor:pointer">gönderiyi aç</a>` : ""}</small>
+      <div class="row" style="margin-top:8px">${r.status === "open"
+        ? `<button class="btn" data-action="report-status" data-id="${esc(r.id)}" data-status="resolved">Çözüldü</button><button class="btn" data-action="report-status" data-id="${esc(r.id)}" data-status="dismissed">Yoksay</button>`
+        : `<small class="muted">${r.status === "resolved" ? "Çözüldü" : "Yoksayıldı"}</small>`}</div></div>`).join("")
+    || '<div class="empty">Şikayet yok.</div>';
 }
 
 // ---------------------------------------------------------------- PROFILE
@@ -576,6 +672,13 @@ async function renderProfile(uid) {
   $("#profile-top-actions").innerHTML = isMe
     ? `<button class="icon-btn" data-action="create"><span class="material-symbols-outlined">add_box</span></button><button class="icon-btn" data-action="settings"><span class="material-symbols-outlined">menu</span></button>`
     : `<button class="icon-btn" data-action="user-menu" data-uid="${esc(uid)}"><span class="material-symbols-outlined">more_horiz</span></button>`;
+  if (!isMe && isHidden(uid)) {
+    const iBlocked = (S.me.blocked || []).includes(uid);
+    $("#profile-body").innerHTML = `<div class="empty"><span class="material-symbols-outlined">block</span>
+      <b style="color:var(--text)">${iBlocked ? "Bu hesabı engelledin" : "Bu profil kullanılamıyor"}</b>
+      ${iBlocked ? `<span>Gönderilerini, hikayelerini ve mesajlarını görmüyorsun.</span><button class="btn" data-action="unblock" data-uid="${esc(uid)}">Engeli kaldır</button>` : ""}</div>`;
+    return;
+  }
   const posts = S.posts.filter((p) => p.uid === uid || (!p.uid && p.username === u.displayName));
   const visible = posts.filter((p) => !p.isArchived);
   const hasStory = storyGroups().some((g) => g.user.uid === uid);
@@ -597,6 +700,8 @@ async function renderProfile(uid) {
     </div>
     <div class="p-bio"><b>${esc(u.displayName)}</b>${a ? `<span class="muted"> · ${a}</span>` : ""}${!isMe && d != null ? `<span class="muted"> · ${Math.max(1, Math.round(d))} km</span>` : ""}
       ${u.bio ? "\n" + esc(u.bio) : ""}${!isMe && followsMe ? '\n<small class="muted">Seni takip ediyor</small>' : ""}</div>
+    ${(u.interests || []).length ? `<div class="chips p-chips">${chipsHtml(u)}</div>` : ""}
+    ${(u.photos || []).filter(safeUrl).length ? `<div class="p-photos">${u.photos.filter(safeUrl).map((x) => `<div class="tile" data-action="view-photo" data-url="${esc(x)}" style="${bg(x)}"></div>`).join("")}</div>` : ""}
     <div class="p-actions">
       ${isMe ? `<button class="btn" data-action="edit-profile">Profili düzenle</button><button class="btn" data-action="copy-profile">Profili paylaş</button>`
         : `<button class="btn ${following ? "" : "blue"}" data-action="follow" data-uid="${esc(uid)}">${following ? "Takip ediliyor" : followsMe ? "Sen de takip et" : "Takip et"}</button>
@@ -638,16 +743,17 @@ function watchChats() {
   unsubChats?.();
   unsubChats = api.watchChats((chats) => {
     S.chats = chats;
-    $("#msg-dot").classList.toggle("hidden", !chats.some(unread));
+    $("#msg-dot").classList.toggle("hidden", !chats.some((c) => unread(c) && !isHidden(otherOf(c).uid)));
     if (S.view === "messages") renderMessages();
   });
 }
 async function renderMessages() {
   $("#msg-title").innerHTML = esc(myName());
   const body = $("#messages-body");
-  const newMatches = S.chats.filter((c) => c.isMatch && !c.lastSenderId);
-  const convos = S.chats.filter((c) => !(c.isMatch && !c.lastSenderId));
-  const likedMeCount = [...S.likedMe].filter((x) => !S.swiped.has(x)).length;
+  const chats = S.chats.filter((c) => !isHidden(otherOf(c).uid));
+  const newMatches = chats.filter((c) => c.isMatch && !c.lastSenderId);
+  const convos = chats.filter((c) => !(c.isMatch && !c.lastSenderId));
+  const likedMeCount = [...S.likedMe].filter((x) => !S.swiped.has(x) && !isHidden(x)).length;
   body.innerHTML = `<div class="notes" id="notes"><div class="note" data-action="add-note"><div class="bubble muted">+ Not</div><div class="avatar" style="${bg(avatarOf(S.me))}"></div><span>Notun</span></div></div>
     <div class="section-title">Yeni eşleşmeler</div>
     <div class="matches-strip">
@@ -666,7 +772,7 @@ async function renderMessages() {
   const mine = notes.find((n) => n.uid === S.me.uid);
   if (mine) $(".bubble", box.firstElementChild).textContent = mine.text;
   notes.forEach((n) => {
-    if (n.uid === S.me.uid || seen.has(n.uid)) return; seen.add(n.uid);
+    if (n.uid === S.me.uid || seen.has(n.uid) || isHidden(n.uid)) return; seen.add(n.uid);
     const u = S.users[n.uid] || userByName(n.username); if (!u) return;
     box.insertAdjacentHTML("beforeend", `<div class="note" data-action="open-profile" data-uid="${esc(u.uid)}"><div class="bubble">${esc(n.text)}</div><div class="avatar" style="${bg(avatarOf(u))}"></div><span>${esc(u.displayName)}</span></div>`);
   });
@@ -685,7 +791,13 @@ async function openChat(chatId) {
     const o = otherOf(cc);
     $("#chat-avatar").setAttribute("style", bg(avatarOf(o)) + ";width:34px;height:34px");
     $("#chat-name").innerHTML = esc(o.displayName) + verified(o);
-    $("#chat-who").dataset.uid = o.uid;
+    $("#chat-who").dataset.uid = o.uid; $("#chat-more").dataset.uid = o.uid;
+    const blocked = isHidden(o.uid);
+    $("#composer").classList.toggle("hidden", blocked);
+    $("#chat-blocked").classList.toggle("hidden", !blocked);
+    if (blocked) $("#chat-blocked").innerHTML = (S.me.blocked || []).includes(o.uid)
+      ? `Bu hesabı engelledin. <button class="btn" data-action="unblock" data-uid="${esc(o.uid)}">Engeli kaldır</button>`
+      : "Bu kişiye artık mesaj gönderemezsin.";
     const typing = cc.typing && Date.now() - (cc.typing[o.uid] || 0) < 4000;
     $("#chat-sub").textContent = typing ? "yazıyor..." : cc.isMatch ? "Swinder'da eşleştiniz ✨" : "Swinder";
     S.chatMeta = cc;
@@ -778,7 +890,7 @@ async function messageUser(uid) {
   closeSheet(); go("messages"); openChat(cid);
 }
 function newMessageSheet() {
-  const people = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid);
+  const people = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !isHidden(u.uid));
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Yeni mesaj</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
     <div style="padding:10px 14px"><label class="search"><span class="material-symbols-outlined muted" style="font-size:20px">search</span><input id="nm-q" placeholder="Kişi ara"></label></div>
     <div class="sheet-body" style="padding:0" id="nm-list"></div>`);
@@ -800,7 +912,7 @@ function watchNotifications() {
 function openNotifications() {
   S.notiSeenAt = Date.now(); localStorage.setItem("swinder_noti_seen", S.notiSeenAt); $("#noti-dot").classList.add("hidden");
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Bildirimler</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
-    <div class="sheet-body" style="padding:4px 0">${S.notifications.slice(0, 60).map((n) => {
+    <div class="sheet-body" style="padding:4px 0">${S.notifications.filter((n) => !nameHidden(n.from)).slice(0, 60).map((n) => {
       const u = userByName(n.from) || { displayName: n.from };
       return `<div class="user-row" data-action="open-profile" data-uid="${esc(u.uid || "")}"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t" style="font-size:14px"><b style="display:inline">${esc(n.from)}</b> ${esc(n.text)} <span class="muted">${timeAgo(n.createdAt)}</span></div></div>`;
     }).join("") || '<div class="empty"><span class="material-symbols-outlined">notifications</span>Henüz bildirim yok.</div>'}</div>`);
@@ -861,6 +973,8 @@ function openSettings() {
   openSheet(`<div class="sheet-body" style="padding:0">
     <button class="list-btn" data-action="edit-profile"><span class="material-symbols-outlined">edit</span>Profili düzenle</button>
     <button class="list-btn" data-action="prefs"><span class="material-symbols-outlined">tune</span>Keşif tercihleri</button>
+    <button class="list-btn" data-action="list-blocked"><span class="material-symbols-outlined">block</span>Engellenen hesaplar</button>
+    ${S.auth?.isAdmin ? '<button class="list-btn" data-action="reports"><span class="material-symbols-outlined" style="color:var(--gold)">shield_person</span>Şikayetler (yönetici)</button>' : ""}
     <button class="list-btn" data-action="list-close-friends"><span class="material-symbols-outlined" style="color:#2ecc71">stars</span>Yakın arkadaşlar</button>
     ${api.reset ? '<button class="list-btn" data-action="demo-reset"><span class="material-symbols-outlined">restart_alt</span>Demo verilerini sıfırla</button><button class="list-btn" data-action="demo-exit"><span class="material-symbols-outlined">cloud</span>Gerçek hesaba geç</button>' : ""}
     <button class="list-btn danger" data-action="logout"><span class="material-symbols-outlined">logout</span>Çıkış yap</button>
@@ -873,14 +987,35 @@ function editProfile() {
       <label style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:16px;cursor:pointer">
         <div class="avatar" id="ep-av" style="${bg(avatarOf(m))};width:90px;height:90px"></div><span style="color:#0095f6;font-weight:600;font-size:14px">Fotoğrafı değiştir</span>
         <input type="file" id="ep-file" accept="image/*" hidden></label>
+      <div class="row" style="justify-content:space-between"><label class="lbl">Fotoğraflar (kartında görünür)</label><small class="muted" id="ep-ph-count"></small></div>
+      <div class="ep-photos" id="ep-photos"></div>
       <label class="lbl">Kullanıcı adı</label><input class="field" id="ep-name" maxlength="30" value="${esc(m.displayName)}">
       <label class="lbl">Biyografi</label><textarea class="field" id="ep-bio" maxlength="150">${esc(m.bio || "")}</textarea>
       <label class="lbl">Doğum tarihi</label><input class="field" id="ep-birth" type="date" value="${esc(m.birthdate || "")}">
       <label class="lbl">Cinsiyet</label>
       <div class="chips" id="ep-gender" style="margin-bottom:14px">${[["female", "Kadın"], ["male", "Erkek"], ["other", "Diğer"]].map(([v, l]) => `<button class="chip ${m.gender === v ? "on" : ""}" data-v="${v}">${l}</button>`).join("")}</div>
+      <div class="row" style="justify-content:space-between"><label class="lbl">İlgi alanları</label><small class="muted" id="ep-int-count">${(m.interests || []).length}/8</small></div>
+      <div class="chips" id="ep-interests" style="margin-bottom:16px">${INTERESTS.concat((m.interests || []).filter((x) => !INTERESTS.includes(x))).map((x) =>
+        `<button class="chip ${(m.interests || []).includes(x) ? "on" : ""}" data-action="toggle-interest" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
       <button class="btn block" id="ep-loc"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:middle">my_location</span> ${m.lat ? "Konumu güncelle" : "Konumumu ekle"}</button>
     </div>`, { full: true });
   let file = null, gender = m.gender || "";
+  const MAX_PHOTOS = 6;
+  let photos = (m.photos || []).filter(safeUrl).map((url) => ({ url }));
+  const paintPhotos = () => {
+    $("#ep-photos").innerHTML = Array.from({ length: MAX_PHOTOS }, (_, i) => {
+      const ph = photos[i];
+      if (ph) return `<div class="slot" style="${bg(ph.url || ph.preview)}"><button type="button" class="x" data-i="${i}" title="Kaldır">×</button></div>`;
+      return `<label class="slot empty"><span class="material-symbols-outlined">add</span><input type="file" accept="image/*" multiple hidden></label>`;
+    }).join("");
+    $("#ep-ph-count").textContent = `${photos.length}/${MAX_PHOTOS}`;
+    $$("#ep-photos .x").forEach((b) => (b.onclick = (e) => { e.preventDefault(); photos.splice(+b.dataset.i, 1); paintPhotos(); }));
+    $$("#ep-photos input").forEach((inp) => (inp.onchange = () => {
+      [...inp.files].slice(0, MAX_PHOTOS - photos.length).forEach((f) => photos.push({ file: f, preview: URL.createObjectURL(f) }));
+      paintPhotos();
+    }));
+  };
+  paintPhotos();
   $("#ep-file").onchange = (e) => { file = e.target.files[0]; if (file) $("#ep-av").setAttribute("style", `background-image:url('${URL.createObjectURL(file)}');width:90px;height:90px`); };
   $$("#ep-gender .chip").forEach((c) => (c.onclick = () => { gender = c.dataset.v; $$("#ep-gender .chip").forEach((x) => x.classList.toggle("on", x === c)); }));
   $("#ep-loc").onclick = (e) => busy(e.currentTarget, "Konum alınıyor...", () => new Promise((res) => {
@@ -894,8 +1029,12 @@ function editProfile() {
     const name = $("#ep-name").value.trim();
     if (!name) return toast("Kullanıcı adı boş olamaz");
     if (name !== m.displayName && S.byName[name]) return toast("Bu kullanıcı adı alınmış");
-    const fields = { displayName: name, bio: $("#ep-bio").value.trim(), birthdate: $("#ep-birth").value, gender };
+    const interests = $$("#ep-interests .chip.on").map((c) => c.dataset.v).slice(0, 8);
+    const fields = { displayName: name, bio: $("#ep-bio").value.trim(), birthdate: $("#ep-birth").value, gender, interests };
     if (file) fields.avatar = await uploadFile(file, { maxSide: 800 });
+    const urls = [];
+    for (const ph of photos) urls.push(ph.url || await uploadFile(ph.file, { maxSide: 1200 }));
+    fields.photos = urls;
     await api.updateMe(fields);
     delete S.byName[m.displayName]; Object.assign(S.me, fields); S.byName[name] = S.me;
     paintNavAvatar(); closeSheet(); toast("Profil güncellendi"); route();
@@ -967,9 +1106,15 @@ const ACTIONS = {
   back: () => history.length > 1 ? history.back() : go("home"),
   follow: (el) => toggleFollow(el.dataset.uid, el), message: (el) => messageUser(el.dataset.uid),
   "close-friend": async (el) => { const on = !(S.me.closeFriends || []).includes(el.dataset.uid); S.me.closeFriends = (S.me.closeFriends || []).filter((x) => x !== el.dataset.uid); if (on) S.me.closeFriends.push(el.dataset.uid); await api.setCloseFriend(el.dataset.uid, on); toast(on ? "Yakın arkadaşlara eklendi" : "Yakın arkadaşlardan çıkarıldı"); renderProfile(S.profileUid); },
-  "user-menu": (el) => openSheet(`<div class="sheet-body" style="padding:0"><button class="list-btn" data-action="message" data-uid="${esc(el.dataset.uid)}"><span class="material-symbols-outlined">send</span>Mesaj gönder</button><button class="list-btn" data-action="copy-user" data-uid="${esc(el.dataset.uid)}"><span class="material-symbols-outlined">link</span>Profil bağlantısını kopyala</button><button class="list-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span>İptal</button></div>`, { center: true }),
+  "user-menu": (el) => userMenu(el.dataset.uid),
   "copy-user": (el) => { navigator.clipboard?.writeText(location.origin + location.pathname + "#/profile/" + el.dataset.uid); toast("Kopyalandı"); closeSheet(); },
   "list-follow": (el) => listFollow(el.dataset.uid, el.dataset.kind),
+  block: (el) => blockUser(el.dataset.uid), unblock: (el) => unblockUser(el.dataset.uid),
+  report: (el) => reportSheet(el.dataset.uid, el.dataset.post || null),
+  "list-blocked": listBlocked, reports: openReports,
+  "report-status": async (el) => { await api.setReportStatus(el.dataset.id, el.dataset.status); toast("Güncellendi"); openReports(); },
+  "view-photo": (el) => openSheet(`<div class="sheet-head"><span style="width:40px"></span><span></span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div><div class="sheet-body" style="padding:0;display:flex;align-items:center;justify-content:center;background:#000"><img src="${esc(safeUrl(el.dataset.url))}" style="max-width:100%;max-height:85dvh"></div>`, { full: true }),
+  "toggle-interest": (el) => { el.classList.toggle("on"); const n = $$("#ep-interests .chip.on").length; if (n > 8) { el.classList.remove("on"); toast("En fazla 8 ilgi alanı seçebilirsin"); } $("#ep-int-count").textContent = Math.min(n, 8) + "/8"; },
   "list-close-friends": () => { S.me.closeFriends = S.me.closeFriends || []; listFollow(S.me.uid, "closeFriends"); $(".sheet-head span:nth-child(2)").textContent = "Yakın arkadaşlar"; },
   ptab: (el) => { S.profileTab = el.dataset.tab; renderProfile(S.profileUid); },
   "open-chat": (el) => openChat(el.dataset.id), "close-chat": () => { closeChat(); renderMessages(); },
@@ -1039,9 +1184,10 @@ api.onAuth(async (user) => {
   await loadAll();
   if (!S.users[user.uid]?.displayName) {
     // Account exists in Auth but has no profile doc yet (older sign-ups): create it.
-    await api.updateMe({ displayName: user.displayName || user.email?.split("@")[0] || "kullanici", email: user.email || "" }).catch(() => {});
+    await api.updateMe({ displayName: user.displayName || user.email?.split("@")[0] || "kullanici" }).catch(() => {});
     await refreshUsers().catch(() => {});
   }
+  if (S.me.email && api.name === "firebase") { api.scrubEmail(); delete S.me.email; } // older sign-ups stored it publicly
   $("#auth").classList.remove("open");
   paintNavAvatar(); watchChats(); watchNotifications();
   if (!booted) { booted = true; hideSplash(); }

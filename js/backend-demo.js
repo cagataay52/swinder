@@ -1,12 +1,21 @@
 // In-browser demo backend (open the site with ?demo=1). Same interface as
 // backend-firebase.js; data lives in localStorage so nothing touches Firebase.
-const KEY = "swinder_demo_v1";
+const KEY = "swinder_demo_v2";
 const U = (id, w = 800) => `https://images.unsplash.com/${id}?w=${w}&q=70&auto=format&fit=crop`;
 const VID = [
   "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
   "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
   "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
 ];
+
+const DEMO_INTERESTS = [
+  ["☕ Kahve", "📚 Kitap", "✈️ Seyahat", "📷 Fotoğraf"], ["🏔️ Doğa", "📷 Fotoğraf", "🏕️ Kamp", "🎵 Müzik"],
+  ["💃 Dans", "🎵 Müzik", "🎉 Parti", "🧘 Yoga"], ["💻 Teknoloji", "🎸 Gitar", "🎮 Oyun", "☕ Kahve"],
+  ["✈️ Seyahat", "🍷 Şarap", "📷 Fotoğraf", "🌊 Deniz"], ["🏀 Basketbol", "🍣 Sushi", "🎮 Oyun", "🏋️ Spor"],
+  ["🎨 Sanat", "🎵 Müzik", "🌊 Deniz", "📚 Kitap"], ["🧘 Yoga", "🥗 Sağlıklı yaşam", "☕ Kahve", "✈️ Seyahat"],
+];
+const EXTRA = ["photo-1517365830460-955ce3ccd263", "photo-1488426862026-3ee34a7d66df", "photo-1531746020798-e6953c6e8e04",
+  "photo-1508214751196-bcfd4ca60f91", "photo-1492562080023-ab3db95bfbce", "photo-1519085360753-af0119f7cbe7"];
 
 function seed() {
   const people = [
@@ -25,7 +34,9 @@ function seed() {
       uid, displayName: name, birthdate: bd, bio, avatar: U(img, 600), isPremium: prem, lat, lng,
       followers: people.filter((_, j) => j !== i && (i + j) % 3 === 0).map((p) => p[0]),
       following: people.filter((_, j) => j !== i && (i + j) % 2 === 0).map((p) => p[0]),
-      closeFriends: [],
+      closeFriends: [], blocked: [],
+      interests: DEMO_INTERESTS[i],
+      photos: [U(EXTRA[(i * 2) % EXTRA.length], 600), U(EXTRA[(i * 2 + 1) % EXTRA.length], 600)],
     };
   });
   const pics = [
@@ -92,16 +103,16 @@ const REPLIES = ["Haha 😄", "Kesinlikle!", "Ne zaman buluşalım?", "Bunu sevd
 
 export const backend = {
   name: "demo",
-  onAuth(cb) { authCb = cb; setTimeout(() => cb(S.me ? { uid: "me", displayName: meName() } : null), 50); return () => {}; },
+  onAuth(cb) { authCb = cb; setTimeout(() => cb(S.me ? { uid: "me", displayName: meName(), isAdmin: true } : null), 50); return () => {}; },
   async login(email) {
     if (!S.users.me) return this.register(email.split("@")[0].replace(/[^\w.]/g, "") || "misafir", email);
-    S.me = "me"; emit(); authCb?.({ uid: "me", displayName: meName() });
+    S.me = "me"; emit(); authCb?.({ uid: "me", displayName: meName(), isAdmin: true });
   },
   async register(name, email, _pass, extra = {}) {
-    S.users.me = { uid: "me", displayName: name, email, bio: "", avatar: "", followers: ["u1", "u3"], following: ["u1", "u2", "u4"], closeFriends: [], lat: 41.03, lng: 29.0, isPremium: false, ...extra };
+    S.users.me = { uid: "me", displayName: name, email, bio: "", avatar: "", followers: ["u1", "u3"], following: ["u1", "u2", "u4"], closeFriends: [], blocked: [], interests: ["✈️ Seyahat", "🎵 Müzik", "☕ Kahve"], lat: 41.03, lng: 29.0, isPremium: false, ...extra };
     S.chats.forEach((c) => (c.userNames[0] = name));
     S.notifications.forEach((n) => (n.to = name));
-    S.me = "me"; emit(); authCb?.({ uid: "me", displayName: name });
+    S.me = "me"; emit(); authCb?.({ uid: "me", displayName: name, isAdmin: true });
   },
   async logout() { S.me = null; emit(); authCb?.(null); },
 
@@ -193,5 +204,20 @@ export const backend = {
     // Images arrive already compressed, so a data URL stays small.
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
   },
+  async scrubEmail() {},
+  async setBlocked(target, on) {
+    const me = S.users.me, t = S.users[target];
+    me.blocked = (me.blocked || []).filter((x) => x !== target);
+    if (on) {
+      me.blocked.push(target);
+      me.following = me.following.filter((x) => x !== target); me.followers = me.followers.filter((x) => x !== target);
+      me.closeFriends = me.closeFriends.filter((x) => x !== target);
+      t.followers = t.followers.filter((x) => x !== "me"); t.following = t.following.filter((x) => x !== "me");
+    }
+    emit();
+  },
+  async report(r) { (S.reports ||= []).push({ id: id(), reporterId: "me", status: "open", createdAt: Date.now(), ...r }); emit(); },
+  async getReports() { return wait([...(S.reports || [])].sort((a, b) => b.createdAt - a.createdAt)); },
+  async setReportStatus(rid, status) { const r = (S.reports || []).find((x) => x.id === rid); if (r) r.status = status; emit(); },
   reset() { localStorage.removeItem(KEY); location.reload(); },
 };

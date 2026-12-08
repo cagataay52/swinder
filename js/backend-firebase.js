@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import {
   getFirestore, collection, getDocs, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc,
-  query, where, arrayUnion, arrayRemove, onSnapshot, increment, Timestamp,
+  query, where, arrayUnion, arrayRemove, onSnapshot, increment, Timestamp, deleteField, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
@@ -21,6 +21,7 @@ const firebaseConfig = {
 };
 const CLOUD_NAME = "dv9c3ygco";
 const UPLOAD_PRESET = "ntc9cq4y";
+export const ADMIN_EMAIL = "kcagatay239@gmail.com"; // same admin as the earlier pages; must match firestore.rules
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -41,14 +42,18 @@ export const backend = {
   name: "firebase",
 
   onAuth(cb) {
-    return onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, displayName: u.displayName, email: u.email } : null));
+    return onAuthStateChanged(auth, async (u) => {
+      if (!u) return cb(null);
+      const token = await u.getIdTokenResult().catch(() => null);
+      cb({ uid: u.uid, displayName: u.displayName, email: u.email, isAdmin: token?.claims?.email === ADMIN_EMAIL });
+    });
   },
   async login(email, pass) { await signInWithEmailAndPassword(auth, email, pass); },
   async register(name, email, pass, extra = {}) {
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     await updateProfile(cred.user, { displayName: name });
     await setDoc(doc(db, "kullanicilar", cred.user.uid), {
-      displayName: name, email, following: [], followers: [], closeFriends: [], isPremium: false, createdAt: now(), ...extra,
+      displayName: name, following: [], followers: [], closeFriends: [], blocked: [], isPremium: false, createdAt: now(), ...extra,
     }, { merge: true });
   },
   logout() { return signOut(auth); },
@@ -191,6 +196,31 @@ export const backend = {
       uid: uid(), username, text, createdAt: now(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000),
     });
   },
+
+  // Profiles are readable by every signed-in user, so e-mail addresses must not live there.
+  async scrubEmail() { await updateDoc(doc(db, "kullanicilar", uid()), { email: deleteField() }).catch(() => {}); },
+
+  async setBlocked(targetUid, on) {
+    const me = uid();
+    const batch = writeBatch(db);
+    if (on) {
+      batch.update(doc(db, "kullanicilar", me), {
+        blocked: arrayUnion(targetUid), following: arrayRemove(targetUid), followers: arrayRemove(targetUid), closeFriends: arrayRemove(targetUid),
+      });
+      batch.update(doc(db, "kullanicilar", targetUid), { followers: arrayRemove(me), following: arrayRemove(me) });
+    } else {
+      batch.update(doc(db, "kullanicilar", me), { blocked: arrayRemove(targetUid) });
+    }
+    await batch.commit();
+  },
+  async report({ targetId, postId = null, reason, details = "" }) {
+    await addDoc(collection(db, "sikayetler"), { reporterId: uid(), targetId, postId, reason, details, status: "open", createdAt: now() });
+  },
+  async getReports() {
+    const snap = await getDocs(collection(db, "sikayetler"));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) })).sort((a, b) => b.createdAt - a.createdAt);
+  },
+  async setReportStatus(id, status) { await updateDoc(doc(db, "sikayetler", id), { status }); },
 
   async upload(file) {
     // Cloudinary first (as before); if it refuses, fall back to Firebase Storage.

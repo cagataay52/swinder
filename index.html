@@ -85,6 +85,7 @@
         <button class="icon-btn" data-action="close-chat"><span class="material-symbols-outlined">arrow_back</span></button>
         <div class="avatar" id="chat-avatar" style="width:34px;height:34px"></div>
         <div class="who" id="chat-who"><b id="chat-name"></b><small id="chat-sub"></small></div>
+        <button class="icon-btn" id="chat-more" data-action="user-menu" title="Seçenekler"><span class="material-symbols-outlined">info</span></button>
       </div>
       <div class="msgs" id="msgs"></div>
       <form class="composer" id="composer" autocomplete="off">
@@ -95,6 +96,7 @@
           <button type="submit" class="send hidden" id="chat-send">Gönder</button>
         </div>
       </form>
+      <div class="chat-blocked hidden" id="chat-blocked"></div>
     </div>
 
     <nav class="bottom-nav" id="nav">
