@@ -25,3 +25,12 @@ Statik bir sitedir; derleme gerekmez. Herhangi bir statik sunucuyla açın (ör.
 - `js/backend-firebase.js` – Firebase veri katmanı
 - `js/backend-demo.js` – demo veri katmanı (aynı arayüz)
 - `profil.html` – eski bağlantılar için `#/profile`'a yönlendirme
+
+## Güvenlik kuralları
+
+`firestore.rules` ve `storage.rules` her koleksiyonu yalnızca uygulamanın yaptığı işlemlere açar: sahte beğeni, başkası adına gönderi/mesaj, engelleyen kişiye mesaj, kendini VIP yapma gibi şeyler reddedilir. Şikayetleri yalnızca yönetici okuyabilir.
+
+- Test: `npm install && npm run test:rules` (Firestore emülatörü; Java gerekir)
+- Yükleme: `npx firebase login` ardından `npm run deploy:rules`, ya da dosyaların içeriğini Firebase Console > Firestore > Rules (ve Storage > Rules) bölümüne yapıştırın.
+
+⚠️ Kuralları, bu sürüm yayına alındıktan **sonra** yükleyin: eski sayfalar gönderilere `uid` yazmadığı için yeni kurallarla gönderi paylaşamaz.

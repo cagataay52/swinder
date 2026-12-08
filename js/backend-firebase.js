@@ -7,8 +7,9 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import {
   getFirestore, collection, getDocs, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc,
-  query, where, arrayUnion, arrayRemove, onSnapshot, increment, Timestamp,
+  query, where, arrayUnion, arrayRemove, onSnapshot, increment, Timestamp, deleteField, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAb8OS_PIroDWGpApmPfrCkKltb_F6J__0",
@@ -20,10 +21,12 @@ const firebaseConfig = {
 };
 const CLOUD_NAME = "dv9c3ygco";
 const UPLOAD_PRESET = "ntc9cq4y";
+export const ADMIN_EMAIL = "kcagatay239@gmail.com"; // same admin as the earlier pages; must match firestore.rules
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
 
 const ms = (t) => (t?.toMillis ? t.toMillis() : t?.seconds ? t.seconds * 1000 : typeof t === "number" ? t : t ? new Date(t).getTime() : 0);
 const now = () => new Date();
@@ -39,14 +42,18 @@ export const backend = {
   name: "firebase",
 
   onAuth(cb) {
-    return onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, displayName: u.displayName, email: u.email } : null));
+    return onAuthStateChanged(auth, async (u) => {
+      if (!u) return cb(null);
+      const token = await u.getIdTokenResult().catch(() => null);
+      cb({ uid: u.uid, displayName: u.displayName, email: u.email, isAdmin: token?.claims?.email === ADMIN_EMAIL });
+    });
   },
   async login(email, pass) { await signInWithEmailAndPassword(auth, email, pass); },
   async register(name, email, pass, extra = {}) {
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     await updateProfile(cred.user, { displayName: name });
     await setDoc(doc(db, "kullanicilar", cred.user.uid), {
-      displayName: name, email, following: [], followers: [], closeFriends: [], isPremium: false, createdAt: now(), ...extra,
+      displayName: name, following: [], followers: [], closeFriends: [], blocked: [], isPremium: false, createdAt: now(), ...extra,
     }, { merge: true });
   },
   logout() { return signOut(auth); },
@@ -190,13 +197,51 @@ export const backend = {
     });
   },
 
+  // Profiles are readable by every signed-in user, so e-mail addresses must not live there.
+  async scrubEmail() { await updateDoc(doc(db, "kullanicilar", uid()), { email: deleteField() }).catch(() => {}); },
+
+  async setBlocked(targetUid, on) {
+    const me = uid();
+    const batch = writeBatch(db);
+    if (on) {
+      batch.update(doc(db, "kullanicilar", me), {
+        blocked: arrayUnion(targetUid), following: arrayRemove(targetUid), followers: arrayRemove(targetUid), closeFriends: arrayRemove(targetUid),
+      });
+      batch.update(doc(db, "kullanicilar", targetUid), { followers: arrayRemove(me), following: arrayRemove(me) });
+    } else {
+      batch.update(doc(db, "kullanicilar", me), { blocked: arrayRemove(targetUid) });
+    }
+    await batch.commit();
+  },
+  async report({ targetId, postId = null, reason, details = "" }) {
+    await addDoc(collection(db, "sikayetler"), { reporterId: uid(), targetId, postId, reason, details, status: "open", createdAt: now() });
+  },
+  async getReports() {
+    const snap = await getDocs(collection(db, "sikayetler"));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) })).sort((a, b) => b.createdAt - a.createdAt);
+  },
+  async setReportStatus(id, status) { await updateDoc(doc(db, "sikayetler", id), { status }); },
+
   async upload(file) {
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("upload_preset", UPLOAD_PRESET);
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, { method: "POST", body: fd });
-    const data = await res.json();
-    if (!data.secure_url) throw new Error(data.error?.message || "Yükleme başarısız");
-    return data.secure_url;
+    // Cloudinary first (as before); if it refuses, fall back to Firebase Storage.
+    let cloudErr;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("upload_preset", UPLOAD_PRESET);
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (data.secure_url) return data.secure_url;
+      cloudErr = data.error?.message || `HTTP ${res.status}`;
+    } catch (e) { cloudErr = e.message; }
+    console.warn("Cloudinary yüklemesi başarısız:", cloudErr);
+    try {
+      const ext = (file.name.match(/\.\w+$/) || [""])[0];
+      const r = sref(storage, `uploads/${uid()}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
+      await uploadBytes(r, file, { contentType: file.type });
+      return await getDownloadURL(r);
+    } catch (e) {
+      throw new Error(`Yükleme başarısız. Cloudinary: ${cloudErr}. Firebase Storage: ${e.code || e.message}`);
+    }
   },
 };

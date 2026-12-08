@@ -1,0 +1,170 @@
+rules_version = '2';
+
+// Swinder Firestore security rules.
+// Deploy: firebase deploy --only firestore:rules,storage
+// (or paste into Firebase Console > Firestore > Rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isAdmin() { return signedIn() && request.auth.token.email == 'kcagatay239@gmail.com'; }
+    function userDoc(uid) { return get(/databases/$(database)/documents/kullanicilar/$(uid)).data; }
+    function myName() { return userDoc(me()).displayName; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function onlyChanged(keys) { return changed().hasOnly(keys); }
+    // `uid` has not blocked the current user.
+    function notBlockedBy(uid) { return uid == me() || !(me() in userDoc(uid).get('blocked', [])); }
+    function liked(a, b) {
+      return get(/databases/$(database)/documents/kaydirmalar/$(a + '_' + b)).data.action in ['right', 'super'];
+    }
+
+    // ---------- users ----------
+    match /kullanicilar/{userId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn() && me() == userId
+        && request.resource.data.get('isPremium', false) == false;
+
+      // Own profile: anything except the premium flag.
+      allow update: if signedIn() && me() == userId && !changed().hasAny(['isPremium']);
+
+      // Someone else's profile: only follow/unfollow themselves, or drop themselves
+      // from that user's following list (used when blocking).
+      allow update: if signedIn() && me() != userId
+        && onlyChanged(['followers', 'following'])
+        && followersChangeOnlyMe()
+        && followingOnlyLosesMe();
+
+      allow update, delete: if isAdmin();
+
+      function followersChangeOnlyMe() {
+        let before = resource.data.get('followers', []).toSet();
+        let after = request.resource.data.get('followers', []).toSet();
+        return after.difference(before).hasOnly([me()])
+          && before.difference(after).hasOnly([me()])
+          && (after.difference(before).size() == 0 || !(me() in resource.data.get('blocked', [])));
+      }
+      function followingOnlyLosesMe() {
+        let before = resource.data.get('following', []).toSet();
+        let after = request.resource.data.get('following', []).toSet();
+        return after.difference(before).size() == 0 && before.difference(after).hasOnly([me()]);
+      }
+    }
+
+    // ---------- posts ----------
+    match /gonderiler/{postId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.uid == me()
+        && request.resource.data.get('likesCount', 0) == 0;
+
+      // Owner (new posts carry uid; older ones only a username).
+      function isOwner() {
+        return resource.data.get('uid', null) == me()
+          || (resource.data.get('uid', null) == null && resource.data.username == myName());
+      }
+      allow update: if signedIn() && isOwner() && request.resource.data.get('uid', null) == resource.data.get('uid', null);
+      allow delete: if signedIn() && (isOwner() || isAdmin());
+
+      // Anyone signed in may like / unlike: one step at a time.
+      allow update: if signedIn()
+        && onlyChanged(['likedBy', 'likesCount'])
+        && request.resource.data.likesCount - resource.data.get('likesCount', 0) <= 1
+        && request.resource.data.likesCount - resource.data.get('likesCount', 0) >= -1;
+
+      match /yorumlar/{commentId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.uid == me()
+          && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+        allow update: if signedIn() && onlyChanged(['likedBy', 'likesCount']);
+        allow delete: if signedIn() && (resource.data.get('uid', null) == me() || isAdmin());
+      }
+    }
+
+    // ---------- stories & notes ----------
+    match /hikayeler/{storyId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me();
+      allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+    }
+    match /notlar/{noteId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me()
+        && request.resource.data.text is string && request.resource.data.text.size() <= 60;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // ---------- swipes (doc id = swiperId_swipedId) ----------
+    match /kaydirmalar/{swipeId} {
+      // Missing docs must be readable too: the app checks "did they like me back?".
+      allow get: if signedIn() && (resource == null
+        || resource.data.swiperId == me() || resource.data.swipedId == me());
+      allow list: if signedIn() && (resource.data.swiperId == me() || resource.data.swipedId == me());
+      allow create, update: if signedIn()
+        && request.resource.data.swiperId == me()
+        && swipeId == me() + '_' + request.resource.data.swipedId
+        && request.resource.data.action in ['left', 'right', 'super'];
+      allow delete: if signedIn() && resource.data.swiperId == me();
+    }
+
+    // ---------- chats / matches ----------
+    match /eslesmeler/{chatId} {
+      function users() { return request.resource.data.users; }
+      function mutual() { return liked(users()[0], users()[1]) && liked(users()[1], users()[0]); }
+
+      allow read: if signedIn() && me() in resource.data.users;
+
+      allow create: if signedIn()
+        && users().size() == 2 && me() in users() && users()[0] != users()[1]
+        && notBlockedBy(users()[0]) && notBlockedBy(users()[1])
+        && (request.resource.data.get('isMatch', false) == false || mutual());
+
+      allow update: if signedIn() && me() in resource.data.users
+        && request.resource.data.users == resource.data.users
+        && (!changed().hasAny(['isMatch']) || request.resource.data.isMatch == false || mutual());
+
+      match /mesajlar/{msgId} {
+        function chat() { return get(/databases/$(database)/documents/eslesmeler/$(chatId)).data; }
+        allow read: if signedIn() && me() in chat().users;
+        allow create: if signedIn() && me() in chat().users
+          && request.resource.data.senderId == me()
+          && notBlockedBy(chat().users[0]) && notBlockedBy(chat().users[1])
+          && request.resource.data.text is string && request.resource.data.text.size() <= 2000;
+        allow update: if signedIn() && me() in chat().users && onlyChanged(['read']);
+      }
+    }
+
+    // ---------- notifications (addressed by username) ----------
+    match /bildirimler/{notiId} {
+      allow read, delete: if signedIn() && resource.data.to == myName();
+      allow create: if signedIn() && request.resource.data.from == myName()
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300;
+    }
+
+    // ---------- broadcast channels (older pages) ----------
+    match /kanallar/{channelId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerId == me();
+      allow update: if signedIn() && (resource.data.ownerId == me()
+        || (onlyChanged(['subscribers'])
+            && request.resource.data.subscribers.toSet().difference(resource.data.subscribers.toSet()).hasOnly([me()])));
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == me());
+      match /mesajlar/{msgId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/kanallar/$(channelId)).data.ownerId == me();
+      }
+    }
+
+    // ---------- reports ----------
+    match /sikayetler/{reportId} {
+      allow create: if signedIn() && request.resource.data.reporterId == me()
+        && request.resource.data.status == 'open'
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 100;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
