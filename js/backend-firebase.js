@@ -9,6 +9,7 @@ import {
   getFirestore, collection, getDocs, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc,
   query, where, arrayUnion, arrayRemove, onSnapshot, increment, Timestamp,
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAb8OS_PIroDWGpApmPfrCkKltb_F6J__0",
@@ -24,6 +25,7 @@ const UPLOAD_PRESET = "ntc9cq4y";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
 
 const ms = (t) => (t?.toMillis ? t.toMillis() : t?.seconds ? t.seconds * 1000 : typeof t === "number" ? t : t ? new Date(t).getTime() : 0);
 const now = () => new Date();
@@ -191,12 +193,25 @@ export const backend = {
   },
 
   async upload(file) {
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("upload_preset", UPLOAD_PRESET);
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, { method: "POST", body: fd });
-    const data = await res.json();
-    if (!data.secure_url) throw new Error(data.error?.message || "Yükleme başarısız");
-    return data.secure_url;
+    // Cloudinary first (as before); if it refuses, fall back to Firebase Storage.
+    let cloudErr;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("upload_preset", UPLOAD_PRESET);
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (data.secure_url) return data.secure_url;
+      cloudErr = data.error?.message || `HTTP ${res.status}`;
+    } catch (e) { cloudErr = e.message; }
+    console.warn("Cloudinary yüklemesi başarısız:", cloudErr);
+    try {
+      const ext = (file.name.match(/\.\w+$/) || [""])[0];
+      const r = sref(storage, `uploads/${uid()}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
+      await uploadBytes(r, file, { contentType: file.type });
+      return await getDownloadURL(r);
+    } catch (e) {
+      throw new Error(`Yükleme başarısız. Cloudinary: ${cloudErr}. Firebase Storage: ${e.code || e.message}`);
+    }
   },
 };

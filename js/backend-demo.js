@@ -76,7 +76,10 @@ function seed() {
 }
 
 let S = JSON.parse(localStorage.getItem(KEY) || "null") || seed();
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch { console.warn("Demo verisi tarayıcı depolama sınırını aştı; değişiklikler bu oturumla sınırlı."); }
+};
 const subs = new Set();
 const emit = () => { save(); subs.forEach((f) => f()); };
 const watch = (fn) => { subs.add(fn); fn(); return () => subs.delete(fn); };
@@ -185,7 +188,9 @@ export const backend = {
   async addNote(text, username) { S.notes.push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); },
 
   async upload(file) {
-    // Data URLs keep demo uploads working offline (fine for small images).
+    // Videos are too big for localStorage: use an in-memory URL (lasts until reload).
+    if (file.type.startsWith("video/")) return URL.createObjectURL(file);
+    // Images arrive already compressed, so a data URL stays small.
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
   },
   reset() { localStorage.removeItem(KEY); location.reload(); },

@@ -53,12 +53,37 @@ function distanceKm(a, b) {
 let toastTimer;
 function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), Math.max(2200, msg.length * 70));
 }
 const busy = async (btn, label, fn) => {
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = label;
   try { return await fn(); } catch (e) { console.error(e); toast(e.message || "Bir hata oluştu"); } finally { btn.disabled = false; btn.innerHTML = old; }
 };
+
+// ---------------------------------------------------------------- uploads
+// Phone photos are often 5-15 MB (or HEIC, which many services reject). Re-encode
+// images to JPEG at a sane size before uploading; videos are sent as-is.
+async function compressImage(file, maxSide = 1600, quality = 0.85) {
+  const isImg = file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name || "");
+  if (!isImg || file.type === "image/gif") return file;
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch {
+    src = await new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error("Bu fotoğraf biçimi açılamadı. JPEG veya PNG dene.")); img.src = URL.createObjectURL(file); });
+  }
+  const w = src.width, h = src.height, k = Math.min(1, maxSide / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", quality));
+  if (!blob) return file;
+  return new File([blob], (file.name || "foto").replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+}
+async function uploadFile(file, { maxSide = 1600 } = {}) {
+  if (file.type.startsWith("video/") && file.size > 95 * 1024 * 1024) throw new Error("Video çok büyük (en fazla 95 MB).");
+  if (!file.type.startsWith("image/") && !file.type.startsWith("video/") && !/\.(heic|heif)$/i.test(file.name)) throw new Error("Sadece fotoğraf veya video yüklenebilir.");
+  const f = await compressImage(file, maxSide);
+  return api.upload(f);
+}
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -737,7 +762,7 @@ $("#chat-heart").addEventListener("click", () => S.chatId && sendToChat(S.chatId
 $("#chat-file").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f || !S.chatId) return;
   toast("Gönderiliyor...");
-  try { const url = await api.upload(f); await sendToChat(S.chatId, "[PAYLAŞIM] " + url, isVideo(url) ? "🎥 Video" : "📷 Fotoğraf"); }
+  try { const url = await uploadFile(f); await sendToChat(S.chatId, "[PAYLAŞIM] " + url, isVideo(url) ? "🎥 Video" : "📷 Fotoğraf"); }
   catch (err) { toast(err.message || "Yüklenemedi"); }
 });
 async function sendToChat(chatId, text, preview) {
@@ -814,7 +839,7 @@ function openCreate(mode = "post") {
     $("#cr-go").onclick = (e) => busy(e.currentTarget, "Yükleniyor...", async () => {
       if (!files.length) return toast("Önce bir dosya seç");
       const urls = [];
-      for (const f of files) urls.push(await api.upload(f));
+      for (const f of files) urls.push(await uploadFile(f));
       if (multi) await api.createPost({ urls, caption: $("#cr-cap").value.trim(), username: myName() });
       else await api.addStory(urls[0], myName(), $("#cr-cf").checked);
       closeSheet(); toast(multi ? "Gönderi paylaşıldı" : "Hikaye paylaşıldı");
@@ -870,7 +895,7 @@ function editProfile() {
     if (!name) return toast("Kullanıcı adı boş olamaz");
     if (name !== m.displayName && S.byName[name]) return toast("Bu kullanıcı adı alınmış");
     const fields = { displayName: name, bio: $("#ep-bio").value.trim(), birthdate: $("#ep-birth").value, gender };
-    if (file) fields.avatar = await api.upload(file);
+    if (file) fields.avatar = await uploadFile(file, { maxSide: 800 });
     await api.updateMe(fields);
     delete S.byName[m.displayName]; Object.assign(S.me, fields); S.byName[name] = S.me;
     paintNavAvatar(); closeSheet(); toast("Profil güncellendi"); route();
