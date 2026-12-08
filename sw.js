@@ -1,70 +1,31 @@
-// 🔥 SWINDER VIP - AKILLI ÖNBELLEK MOTORU (V27 - ZORUNLU GÜNCELLEME) 🔥
-const CACHE_NAME = 'swinder-vip-v27';
-
-const ASSETS_TO_CACHE = [
-  '/',
-  '/index.html',
-  '/profil.html',
-  '/manifest.json'
-];
+// Swinder service worker: network-first for the app shell, so updates show up
+// immediately; the cache is only a fallback when offline.
+const CACHE_NAME = 'swinder-v30';
+const SHELL = ['./', './index.html', './css/app.css', './js/app.js', './js/backend-firebase.js', './js/backend-demo.js', './manifest.json', './icon-192x192.png'];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting(); 
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    }).catch(err => console.log('[SW] Kurulum Hatası:', err))
-  );
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL)).catch(() => {}));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
-            return caches.delete(cache);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-
-  if (url.origin.includes('firestore.googleapis.com') || 
-      url.origin.includes('firebase') || 
-      url.origin.includes('cloudinary.com') ||
-      url.origin.includes('unsplash.com') ||
-      url.pathname.includes('.mp4')) { 
-      return; 
-  }
-
-  if (event.request.mode === 'navigate' || event.request.headers.get('accept').includes('text/html')) {
-      event.respondWith(
-          fetch(event.request.url, { cache: 'no-store' }) // iOS SAFARİ'YE KESİN EMİR: HAFIZADAN OKUMA!
-          .then(response => {
-              const responseClone = response.clone();
-              caches.open(CACHE_NAME).then(cache => cache.put(event.request, responseClone));
-              return response;
-          })
-          .catch(() => {
-              return caches.match(event.request);
-          })
-      );
-      return;
-  }
-
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // Firebase, Cloudinary, fonts, images: straight to network
   event.respondWith(
-    caches.match(event.request).then((response) => {
-      return response || fetch(event.request).then(fetchRes => {
-          return caches.open(CACHE_NAME).then(cache => {
-              cache.put(event.request, fetchRes.clone());
-              return fetchRes;
-          });
-      });
-    })
+    fetch(req, { cache: 'no-store' })
+      .then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(req, copy)); }
+        return res;
+      })
+      .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
   );
 });

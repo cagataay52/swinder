@@ -1,873 +1,153 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <meta http-equiv="Pragma" content="no-cache">
-    <meta http-equiv="Expires" content="0">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Swinder - VIP Arkadaşlık</title>
-    
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#050505">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,300,0,0&display=block" />
-    <link href="https://fonts.googleapis.com/css2?family=Grand+Hotel&display=swap" rel="stylesheet">
-
-    <script>if(sessionStorage.getItem("swinder_splashed")) { document.write('<style>#splash-screen { display: none !important; }</style>'); }</script>
-
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; touch-action: pan-y; -webkit-tap-highlight-color: transparent;}
-        :root { --primary-gold: #d4af37; --text-light: #f5f5f7; --glass-bg: rgba(20, 20, 25, 0.45); --glass-border: 1px solid rgba(255, 255, 255, 0.08); --body-bg: #050505; --ring-gradient: linear-gradient(45deg, #d4af37, #aa8529, #f3e5ab); --close-friends-grad: linear-gradient(45deg, #2ecc71, #27ae60, #2ecc71); }
-        body.theme-black { --primary-gold: #ffffff; --text-light: #e0e0e0; --glass-bg: rgba(10, 10, 10, 0.85); --glass-border: 1px solid rgba(255, 255, 255, 0.2); --body-bg: #000000; --ring-gradient: linear-gradient(45deg, #222, #fff, #555); }
-        body.theme-gold { --primary-gold: #ffdf00; --gold-light: #f3e5ab; --text-light: #fff; --glass-bg: rgba(30, 25, 10, 0.7); --glass-border: 1px solid rgba(255, 223, 0, 0.45); --body-bg: radial-gradient(circle at top, #1a1400 0%, #050400 100%); --ring-gradient: linear-gradient(45deg, #ffdf00, #ffaa00, #f3e5ab, #ffdf00); }
-        body.theme-gold { background: var(--body-bg) !important; }
-        body { background: var(--body-bg); color: var(--text-light); overflow: hidden; overscroll-behavior-y: none; transition: background 0.5s ease; width: 100vw; height: 100dvh; }
-
-        #splash-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #050505; z-index: 99999; display: flex; justify-content: center; align-items: center; transition: opacity 0.5s ease, visibility 0.5s; }
-        .splash-logo { font-family: 'Grand Hotel', cursive; font-size: 70px; color: var(--primary-gold); animation: splashPulse 1.5s infinite alternate; text-shadow: 0 0 20px rgba(212,175,55,0.4); }
-        @keyframes splashPulse { 0% { transform: scale(1); opacity: 0.8;} 100% { transform: scale(1.1); opacity: 1;} }
-
-        .ambient-bg { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
-        .ambient-blob-1 { position: absolute; top: -10%; left: -10%; width: 60vw; height: 60vw; background: radial-gradient(circle, rgba(212,175,55,0.12) 0%, transparent 70%); border-radius: 50%; filter: blur(60px); animation: float1 20s infinite alternate; }
-
-        .carousel-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; z-index: 1; }
-        .carousel-wrapper::-webkit-scrollbar { display: none; }
-        .carousel-slide { min-width: 100%; height: 100%; scroll-snap-align: start; position: relative; display: flex; justify-content: center; align-items: center; }
-        .carousel-indicators { position: absolute; bottom: calc(180px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 10; }
-        .carousel-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.3); transition: 0.3s ease; }
-        .carousel-dot.active { background: var(--primary-gold); transform: scale(1.2); }
-        .music-badge { position: absolute; top: 20px; left: 20px; background: rgba(0,0,0,0.5); backdrop-filter: blur(8px); padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; z-index: 10; border: 1px solid rgba(255,255,255,0.1); color: white; }
-
-        .dm-notes-wrapper { display:flex; gap:15px; padding:15px 20px; overflow-x:auto; border-bottom:var(--glass-border); scroll-behavior: smooth; -webkit-overflow-scrolling: touch;}
-        .dm-notes-wrapper::-webkit-scrollbar { display:none; }
-        .dm-note-item { display:flex; flex-direction:column; align-items:center; position:relative; min-width:65px; cursor:pointer;}
-        .dm-note-bubble { position:absolute; top:-25px; background:var(--glass-bg); backdrop-filter:blur(10px); border:var(--glass-border); padding:6px 12px; border-radius:15px; font-size:11px; font-weight:500; white-space:nowrap; max-width:90px; overflow:hidden; text-overflow:ellipsis; box-shadow:0 4px 10px rgba(0,0,0,0.5); z-index:2; color:white; }
-        .dm-note-bubble.add-note { background:rgba(212,175,55,0.2); border-color:var(--primary-gold); color:var(--primary-gold); text-align:center;}
-        .dm-note-avatar { width:65px; height:65px; border-radius:50%; background-size:cover; background-position:center; border:2px solid var(--body-bg); box-shadow:0 0 0 2px var(--primary-gold); margin-bottom:5px; position:relative;}
-        .dm-note-avatar.no-ring { border:none; box-shadow:none; }
-        .online-dot { position:absolute; bottom:0px; right:0px; width:16px; height:16px; background:#2ecc71; border:3px solid var(--body-bg); border-radius:50%; z-index:3;}
-
-        .comment-item { display:flex; gap:12px; margin-bottom:15px; width:100%;}
-        .comment-avatar { width:36px; height:36px; border-radius:50%; background-size:cover; flex-shrink:0; border:1px solid rgba(255,255,255,0.1);}
-        .comment-content { flex:1; display:flex; flex-direction:column; }
-        .comment-text-box { display:flex; justify-content:space-between; align-items:flex-start; }
-        .comment-text { font-size:13px; color:rgba(255,255,255,0.9); line-height:1.4; word-break:break-word; padding-right:10px;}
-        .comment-actions { display:flex; gap:15px; font-size:11px; color:gray; font-weight:600; margin-top:6px; align-items:center;}
-        .comment-action-btn { background:none; border:none; color:gray; cursor:pointer; font-weight:bold; font-size:11px;}
-        .comment-like-btn { display:flex; flex-direction:column; align-items:center; background:none; border:none; color:gray; cursor:pointer; font-size:11px;}
-        .comment-like-btn.liked { color:#ff4757; }
-        .nested-comments-container { margin-left: 48px; margin-top: 5px; display:flex; flex-direction:column; gap:10px; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 12px; }
-        .replying-indicator { background:rgba(212,175,55,0.15); padding:8px 15px; border-radius:10px 10px 0 0; font-size:12px; color:var(--primary-gold); display:none; justify-content:space-between; align-items:center; border-top:var(--glass-border); font-weight:600;}
-        .replying-indicator.active { display:flex; }
-
-        header { position: fixed; top: 0; left: 0; width: 100%; padding: 10px 20px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: rgba(10, 10, 12, 0.6); backdrop-filter: blur(20px); z-index: 100; border-bottom: var(--glass-border); padding-top: calc(10px + env(safe-area-inset-top)); transition: border-color 0.5s ease;}
-        .header-left { display: flex; justify-content: flex-start; position: relative;}
-        .header-right { display: flex; justify-content: flex-end; gap:10px; }
-        .logo { font-family: 'Grand Hotel', cursive; font-size: 36px; color: var(--text-light); text-decoration: none; justify-self: center;}
-        .header-icon { color: var(--text-light); font-size: 28px; cursor: pointer; background: none; border: none; display: flex; align-items: center;}
-        
-        .stories-wrapper { position: absolute; top: calc(65px + env(safe-area-inset-top)); left: 0; width: 100%; padding: 10px 5%; display: flex; gap: 15px; overflow-x: auto; scroll-behavior: smooth; z-index: 50; -webkit-overflow-scrolling: touch; }
-        .stories-wrapper::-webkit-scrollbar { display: none; }
-        .story-item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; flex-shrink: 0; position:relative;}
-        .story-ring { width: 65px; height: 65px; border-radius: 50%; padding: 2px; background: var(--ring-gradient); display: flex; justify-content: center; align-items: center; transition: 0.5s;}
-        .story-ring.close-friends { background: var(--close-friends-grad) !important; }
-        .story-img { width: 100%; height: 100%; border-radius: 50%; border: 2px solid var(--body-bg); background-size: cover; background-position: center;}
-        .cf-badge { position:absolute; bottom:15px; right:0; background:#2ecc71; color:white; font-size:10px; border-radius:50%; width:16px; height:16px; display:flex; justify-content:center; align-items:center; border:2px solid var(--body-bg); z-index:2;}
-
-        .swipe-container { position: absolute; top: calc(165px + env(safe-area-inset-top)); bottom: 150px; left: 50%; transform: translateX(-50%); width: 100%; max-width: 400px; display: flex; justify-content: center; align-items: center; perspective: 1000px; }
-        .swipe-card { position: absolute; width: 92%; height: 95%; background: var(--glass-bg); backdrop-filter: blur(20px); border: var(--glass-border); border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; transform-origin: 50% 100%; transition: transform 0.3s ease, opacity 0.3s ease; cursor: grab; z-index: 1; user-select: none; }
-        .swipe-card.moving { transition: none; cursor: grabbing; }
-        .swipe-card.removed { pointer-events: none; } 
-        .card-img-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-size: cover; background-position: center; z-index: -1; }
-        .card-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.2) 40%, transparent 100%); z-index: 0; }
-        .card-info { position: relative; z-index: 2; padding: 20px; width: 100%; display: flex; justify-content: space-between; align-items: flex-end;}
-        .card-name { font-size: 28px; font-weight: 700; color: white; display: flex; align-items: center; gap: 6px;}
-        .empty-state { position: absolute; text-align: center; color: rgba(255,255,255,0.6); font-size: 16px; display: flex; flex-direction: column; align-items: center; gap: 15px; z-index: 0;}
-        .btn-reset-swipes { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: 600;}
-
-        .action-buttons { position: absolute; bottom: calc(85px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 100%; max-width: 350px; display: flex; justify-content: space-evenly; align-items: center; z-index: 90;}
-        .action-btn { width: 60px; height: 60px; border-radius: 50%; background: var(--glass-bg); backdrop-filter: blur(15px); border: var(--glass-border); display: flex; justify-content: center; align-items: center; cursor: pointer; transition: 0.2s;}
-        .btn-dislike { color: #ff4757; } .btn-superlike { width: 50px; height: 50px; color: #3498db; } .btn-like { color: #2ecc71; }
-
-        .bottom-nav { display: flex; justify-content: space-around; align-items: center; position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(5, 5, 5, 0.95); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,0.08); z-index: 900; transition: border-color 0.5s ease; }
-        .nav-icon-btn { background: none; border: none; color: rgba(255,255,255,0.45); cursor: pointer; display: flex; align-items: center; justify-content: center; height: 40px; width: 40px; }
-        .nav-icon-btn.active { color: white; }
-        .nav-icon-btn.add-btn { background: var(--ring-gradient); color: #000; width: 30px; height: 30px; border-radius: 10px; }
-
-        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(15px); display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: 0.3s; z-index: 1500; padding: 15px; }
-        .modal-overlay.active { opacity: 1; visibility: visible; }
-        .glass-box { background: var(--glass-bg); border: var(--glass-border); border-radius: 24px; padding: 30px; width: 100%; max-width: 400px; transform: scale(0.95); transition: 0.3s; display: flex; flex-direction: column; }
-        .modal-overlay.active .glass-box { transform: scale(1); }
-        .close-btn { position: absolute; top: calc(15px + env(safe-area-inset-top)); right: 15px; background: rgba(255,255,255,0.1); border: var(--glass-border); color: white; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; z-index: 50; display: flex; align-items: center; justify-content: center;}
-        
-        .form-group { margin-bottom: 15px; width: 100%;}
-        .form-group input, .form-group textarea { width: 100%; padding: 14px; background: rgba(0,0,0,0.5); border: var(--glass-border); border-radius: 12px; color: white; outline: none; font-size: 14px;}
-        .btn-premium { background: var(--primary-gold); color: #000; padding: 14px; border-radius: 12px; font-weight: 700; width: 100%; border: none; cursor: pointer; font-size: 15px;}
-
-        .bottom-sheet { background: var(--body-bg); width: 100%; height: 90vh; border-radius: 24px 24px 0 0; position: absolute; bottom: 0; transform: translateY(100%); transition: transform 0.4s, background 0.5s; display: flex; flex-direction: column; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
-        .modal-overlay.active .bottom-sheet { transform: translateY(0); }
-        .sheet-header { padding: 20px; border-bottom: var(--glass-border); display: flex; align-items: center; gap: 15px; font-size: 16px; font-weight: 600; z-index: 10; background: rgba(10,10,12,0.6); backdrop-filter:blur(20px);}
-        .list-item { display: flex; align-items: center; gap: 15px; padding: 15px 20px; border-bottom: var(--glass-border); cursor: pointer;}
-        .list-avatar { width: 48px; height: 48px; border-radius: 50%; background: #222; background-size: cover; background-position: center; flex-shrink: 0; position: relative;}
-        .list-text { flex: 1; font-size: 14px; line-height: 1.4;}
-
-        .reels-box { background: #000; width: 100%; height: 100dvh; position: relative; transform: translateY(100%); transition: 0.4s; overflow-y: scroll; scroll-snap-type: y mandatory; }
-        .modal-overlay.active .reels-box { transform: translateY(0); }
-        .reel-item { width: 100%; height: 100dvh; scroll-snap-align: start; position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center;}
-        .reel-overlay { position: absolute; top:0; left:0; width:100%; height:100%; background: linear-gradient(to top, rgba(0,0,0,0.95) 0%, transparent 35%, rgba(0,0,0,0.3) 100%); z-index: 2; pointer-events: none;}
-        .reel-content { position: absolute; bottom: calc(90px + env(safe-area-inset-bottom)); left:0; padding:20px; z-index: 3; display: flex; justify-content: space-between; align-items: flex-end; width: 100%; }
-        .reel-user { display: flex; align-items: center; gap: 8px; color: white; font-weight: 600; font-size: 15px; margin-bottom: 6px; cursor: pointer;}
-        .reel-avatar { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--primary-gold); background-size: cover; background-position: center;}
-        .reel-actions { display: flex; flex-direction: column; gap: 20px; align-items: center;}
-        .reel-action-btn { background: none; border: none; color: white; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.8));}
-
-        .search-input { flex: 1; background: rgba(255,255,255,0.1); border: var(--glass-border); color: white; padding: 12px 20px; border-radius: 30px; outline: none; font-size: 14px;}
-        .explore-users-container { display: none; max-height: 250px; overflow-y: auto; border-bottom: var(--glass-border); -webkit-overflow-scrolling: touch;}
-        .explore-scroll-area { flex: 1; overflow-y: auto; display: flex; flex-direction: column; -webkit-overflow-scrolling: touch;}
-        .grid-view { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; width: 100%; }
-        .grid-item { width: 100%; height: 0; padding-bottom: 100%; position: relative; background-color: #1a1a1a; background-size: cover; background-position: center; cursor: pointer; }
-
-        .post-detail-box { background: var(--body-bg); width: 100%; height: 90vh; border-radius: 24px 24px 0 0; position: absolute; bottom: 0; transform: translateY(100%); transition: 0.4s, background 0.5s; display: flex; flex-direction: column; overflow: hidden;}
-        .modal-overlay.active .post-detail-box { transform: translateY(0); }
-        .post-detail-img-container { position: relative; width: 100%; height: 50vh; display: flex; justify-content: center; align-items: center; background: black; overflow: hidden; border-bottom: var(--glass-border); border-top: var(--glass-border);}
-        .media-blur-bg { position: absolute; top: -10%; left: -10%; width: 120%; height: 120%; background-size: cover; background-position: center; filter: blur(35px) brightness(0.3); z-index: 0;}
-
-        .chat-area { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; position: relative; transition: background 0.5s ease;}
-        .chat-msg { display: flex; flex-direction: column; max-width: 80%; position: relative; transition: transform 0.2s ease;}
-        .chat-msg.mine { align-self: flex-end; align-items: flex-end; }
-        .chat-msg.theirs { align-self: flex-start; align-items: flex-start; }
-        .chat-bubble { padding: 12px 16px; border-radius: 20px; font-size: 14px; line-height: 1.4; word-break: break-word; position: relative;}
-        .chat-msg.mine .chat-bubble { background: var(--ring-gradient); color: #000; border-bottom-right-radius: 4px;}
-        .chat-msg.theirs .chat-bubble { background: rgba(255,255,255,0.1); border: var(--glass-border); color: white; border-bottom-left-radius: 4px;}
-        
-        .chat-input-container { padding: 15px 20px; background: rgba(20,20,25,0.9); border-top: var(--glass-border); display: flex; gap: 8px; align-items: center; z-index: 10; position:relative;}
-        .chat-input { flex: 1; background: rgba(255,255,255,0.1); border: none; color: white; padding: 14px 20px; border-radius: 30px; outline: none; font-size:14px;}
-        .chat-send-btn { background: var(--primary-gold); width: 45px; height: 45px; border-radius: 50%; border: none; display: flex; justify-content: center; align-items: center; color: black; cursor: pointer; transition: transform 0.2s, background 0.5s;}
-
-        .msg-tabs { display: flex; border-bottom: var(--glass-border); background:rgba(10,10,12,0.6); backdrop-filter:blur(20px);}
-        .msg-tab-btn { flex: 1; padding: 12px; background: none; border: none; color: gray; font-weight: 600; cursor: pointer; transition: 0.3s; }
-        .msg-tab-btn.active { color: var(--primary-gold); border-bottom: 2px solid var(--primary-gold); }
-        .channel-item { border-left: 3px solid var(--primary-gold); }
-        .channel-create-btn { background: rgba(212,175,55,0.1); color: var(--primary-gold); padding: 15px; text-align: center; cursor: pointer; font-weight: 600; border-bottom: var(--glass-border); display:none;}
-
-        .auth-box { background: var(--glass-bg); backdrop-filter: blur(25px); border: var(--glass-border); border-radius: 35px; padding: 40px 30px; width: 100%; max-width: 380px; text-align: center; transform: scale(0.9); transition: all 0.4s ease; margin: auto; }
-        .auth-tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); }
-        .tab-btn { flex: 1; background: none; border: none; color: gray; padding: 10px; font-weight: 600; cursor: pointer; transition: 0.3s; font-size: 15px; }
-        .tab-btn.active { color: var(--primary-gold); border-bottom: 2px solid var(--primary-gold); }
-        .auth-form { display: none; } .auth-form.active { display: block; animation: fadeIn 0.3s ease; }
-
-        @media (max-width: 768px) {
-            .modal-overlay { padding: 0; align-items: flex-end;}
-            .glass-box { margin: 0; max-width: 100%; border-radius: 25px 25px 0 0; transform: translateY(100%); border-bottom: none;}
-            .modal-overlay.active .glass-box { transform: translateY(0); }
-            .modal-overlay.active .auth-box { transform: scale(1) translateY(0) !important; margin: auto !important; border-radius: 35px; }
-            .bottom-sheet, .post-detail-box { height: 90vh; border-radius: 20px 20px 0 0; }
-            .reels-box { height: 100dvh; max-width: 100%; border-radius: 0; }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Swinder</title>
+  <meta name="description" content="Swinder: kaydır, eşleş, paylaş. Keşfet, Reels, profil ve mesajlar tek yerde.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192x192.png">
+  <link rel="apple-touch-icon" href="icon-192x192.png">
+  <meta name="theme-color" content="#050505">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,300..600,0..1,0&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grand+Hotel&display=swap">
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div class="splash" id="splash"><span class="logo">Swinder</span></div>
 
-    <div id="splash-screen"><div class="splash-logo">Swinder</div></div>
-    <div class="ambient-bg"><div class="ambient-blob-1"></div><div class="ambient-blob-2"></div></div>
-
-    <header>
-        <div class="header-left"><button class="header-icon" onclick="window.openNotifications()"><span class="material-symbols-outlined">favorite</span><span class="notification-dot" id="noti-dot"></span></button></div>
-        <a href="index.html" class="logo">Swinder</a>
-        <div class="header-right">
-            <button class="header-icon" onclick="openModal('preferencesModal')"><span class="material-symbols-outlined">tune</span></button>
-            <button class="header-icon" onclick="window.openMessages()"><span class="material-symbols-outlined">send</span></button>
+  <div id="app">
+    <!-- ANA SAYFA: Tinder tarzı kaydırma -->
+    <section class="view" id="view-home">
+      <div class="topbar">
+        <span class="logo">Swinder</span>
+        <div class="row" style="gap:2px">
+          <button class="icon-btn" data-action="create" title="Oluştur"><span class="material-symbols-outlined">add_box</span></button>
+          <button class="icon-btn" data-action="notifications" title="Bildirimler"><span class="material-symbols-outlined">favorite</span><i class="badge-dot hidden" id="noti-dot"></i></button>
+          <button class="icon-btn" data-action="prefs" title="Filtreler"><span class="material-symbols-outlined">tune</span></button>
         </div>
-    </header>
+      </div>
+      <div class="stories" id="stories"></div>
+      <div class="deck-wrap">
+        <div class="deck" id="deck"></div>
+        <div class="deck-actions" id="deck-actions">
+          <button class="round sm undo" data-action="undo" title="Geri al"><span class="material-symbols-outlined">replay</span></button>
+          <button class="round lg nope" data-swipe="left" title="Geç"><span class="material-symbols-outlined">close</span></button>
+          <button class="round sm super" data-swipe="super" title="Süper beğeni"><span class="material-symbols-outlined filled">star</span></button>
+          <button class="round lg like" data-swipe="right" title="Beğen"><span class="material-symbols-outlined">favorite</span></button>
+          <button class="round sm undo" data-action="card-profile" title="Profili gör"><span class="material-symbols-outlined">person</span></button>
+        </div>
+      </div>
+    </section>
 
-    <div class="stories-wrapper" id="stories-container"></div>
-    <div class="swipe-container" id="swipe-container"><div class="empty-state" id="empty-state" style="display: none;"><span class="material-symbols-outlined">radar</span><p>Kriterlerine uygun kimse kalmadı.</p><button class="btn-reset-swipes" onclick="window.resetSwipes()">Sıfırla</button></div></div>
+    <!-- KEŞFET -->
+    <section class="view" id="view-explore">
+      <div class="topbar">
+        <label class="search"><span class="material-symbols-outlined muted" style="font-size:20px">search</span><input id="search-input" type="search" placeholder="Ara" autocomplete="off"></label>
+      </div>
+      <div class="scroll" id="explore-body"></div>
+    </section>
 
-    <div class="action-buttons">
-        <button class="action-btn btn-dislike" onclick="window.buttonSwipe('left')"><span class="material-symbols-outlined">close</span></button>
-        <button class="action-btn btn-superlike" onclick="window.buttonSwipe('super')"><span class="material-symbols-outlined">star</span></button>
-        <button class="action-btn btn-like" onclick="window.buttonSwipe('right')"><span class="material-symbols-outlined">favorite</span></button>
+    <!-- REELS -->
+    <section class="view" id="view-reels">
+      <div class="topbar"><h1>Reels</h1><button class="icon-btn" data-action="create-post"><span class="material-symbols-outlined">photo_camera</span></button></div>
+      <div class="reels" id="reels"></div>
+    </section>
+
+    <!-- MESAJLAR -->
+    <section class="view" id="view-messages">
+      <div class="topbar">
+        <h1 id="msg-title">Mesajlar</h1>
+        <button class="icon-btn" data-action="new-message" title="Yeni mesaj"><span class="material-symbols-outlined">edit_square</span></button>
+      </div>
+      <div class="scroll" id="messages-body"></div>
+    </section>
+
+    <!-- PROFİL -->
+    <section class="view" id="view-profile">
+      <div class="topbar">
+        <div class="row" style="gap:4px">
+          <button class="icon-btn hidden" id="profile-back" data-action="back"><span class="material-symbols-outlined">arrow_back</span></button>
+          <h1 id="profile-title">profil</h1>
+        </div>
+        <div class="row" style="gap:2px" id="profile-top-actions"></div>
+      </div>
+      <div class="scroll" id="profile-body"></div>
+    </section>
+
+    <!-- SOHBET -->
+    <div class="chat" id="chat">
+      <div class="topbar">
+        <button class="icon-btn" data-action="close-chat"><span class="material-symbols-outlined">arrow_back</span></button>
+        <div class="avatar" id="chat-avatar" style="width:34px;height:34px"></div>
+        <div class="who" id="chat-who"><b id="chat-name"></b><small id="chat-sub"></small></div>
+      </div>
+      <div class="msgs" id="msgs"></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="box">
+          <input type="text" id="chat-input" placeholder="Mesaj..." maxlength="1000">
+          <label class="icon-btn" title="Fotoğraf gönder"><span class="material-symbols-outlined">image</span><input type="file" id="chat-file" accept="image/*,video/*" hidden></label>
+          <button type="button" class="icon-btn" id="chat-heart" title="Kalp gönder"><span class="material-symbols-outlined">favorite</span></button>
+          <button type="submit" class="send hidden" id="chat-send">Gönder</button>
+        </div>
+      </form>
     </div>
 
-    <nav class="bottom-nav">
-        <button class="nav-icon-btn active" onclick="window.scrollTo({top: 0, behavior: 'smooth'})"><span class="material-symbols-outlined">home</span></button>
-        <button class="nav-icon-btn" onclick="window.openExplore()"><span class="material-symbols-outlined">search</span></button>
-        <button class="nav-icon-btn add-btn" onclick="openModal('addModal')"><span class="material-symbols-outlined">add</span></button>
-        <button class="nav-icon-btn" onclick="window.openReels()"><span class="material-symbols-outlined">movie</span></button>
-        <button class="nav-icon-btn" onclick="window.location.assign('profil.html')"><span class="material-symbols-outlined">person</span></button>
+    <nav class="bottom-nav" id="nav">
+      <button data-nav="home" title="Ana sayfa"><span class="material-symbols-outlined">local_fire_department</span></button>
+      <button data-nav="explore" title="Keşfet"><span class="material-symbols-outlined">explore</span></button>
+      <button data-nav="reels" title="Reels"><span class="material-symbols-outlined">movie</span></button>
+      <button data-nav="messages" title="Mesajlar" style="position:relative"><span class="material-symbols-outlined">send</span><i class="badge-dot hidden" id="msg-dot" style="top:12px;right:calc(50% - 18px)"></i></button>
+      <button data-nav="profile" title="Profil"><div class="nav-avatar" id="nav-avatar"></div></button>
     </nav>
+  </div>
 
-    <!-- GİRİŞ EKRANI MODALI -->
-    <div class="modal-overlay" id="authModal" style="z-index: 9999; align-items:center;">
-        <div class="auth-box">
-            <div class="splash-logo" style="font-size: 55px; margin-bottom: 5px; animation: none;">Swinder</div>
-            <p style="color:rgba(255,255,255,0.6); font-size:14px; margin-bottom:30px;">VIP Ağınıza Hoş Geldiniz</p>
-            <div class="auth-tabs"><button class="tab-btn active" id="tab-login" onclick="window.switchAuthTab('login')">Giriş Yap</button><button class="tab-btn" id="tab-register" onclick="window.switchAuthTab('register')">Kayıt Ol</button></div>
-            <div class="auth-form active" id="form-login"><div class="form-group"><input type="email" id="login-email" placeholder="E-posta Adresi"></div><div class="form-group"><input type="password" id="login-pass" placeholder="Şifre"></div><button class="btn-premium" id="btn-login">Oturum Aç</button></div>
-            <div class="auth-form" id="form-register"><div class="form-group"><input type="text" id="reg-name" placeholder="Kullanıcı Adı"></div><div class="form-group"><input type="email" id="reg-email" placeholder="E-posta Adresi"></div><div class="form-group"><input type="password" id="reg-pass" placeholder="Şifre"></div><button class="btn-premium" id="btn-register">VIP Hesabını Oluştur</button></div>
-        </div>
+  <!-- Hikaye görüntüleyici -->
+  <div class="story-view" id="story-view">
+    <div class="progress" id="sv-progress"></div>
+    <div class="sv-head"><div class="avatar" id="sv-avatar"></div><span id="sv-name"></span><span class="muted" id="sv-time" style="font-weight:400"></span><span style="flex:1"></span><button class="icon-btn" data-action="close-story"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="media" id="sv-media"></div>
+    <div class="tap l" data-action="story-prev"></div><div class="tap r" data-action="story-next"></div>
+    <form class="reply" id="sv-reply"><input id="sv-reply-input" placeholder="Mesaj gönder..." autocomplete="off"><button class="icon-btn" type="submit"><span class="material-symbols-outlined">send</span></button></form>
+  </div>
+
+  <!-- Eşleşme -->
+  <div class="match" id="match">
+    <h2>Eşleştiniz!</h2>
+    <p id="match-text" class="muted"></p>
+    <div class="pair"><div class="avatar" id="match-me"></div><div class="avatar" id="match-them"></div></div>
+    <button class="btn primary" id="match-msg">Mesaj gönder</button>
+    <button class="btn" data-action="close-match">Kaydırmaya devam et</button>
+  </div>
+
+  <!-- Giriş -->
+  <div class="auth" id="auth">
+    <div class="box">
+      <span class="logo">Swinder</span>
+      <p>Kaydır, eşleş, paylaş.</p>
+      <form id="auth-form">
+        <input class="field hidden" id="auth-name" placeholder="Kullanıcı adı" autocomplete="username" maxlength="30">
+        <input class="field" id="auth-email" type="email" placeholder="E-posta" autocomplete="email" required>
+        <input class="field" id="auth-pass" type="password" placeholder="Şifre (en az 6 karakter)" autocomplete="current-password" required minlength="6">
+        <input class="field hidden" id="auth-birth" type="date" title="Doğum tarihi">
+        <button class="btn primary block" id="auth-submit" type="submit">Giriş yap</button>
+      </form>
+      <div class="switcher"><span id="auth-q">Hesabın yok mu?</span> <button type="button" id="auth-toggle">Kayıt ol</button></div>
+      <div class="switcher"><a href="?demo=1">Hesapsız demoyu dene →</a></div>
     </div>
+  </div>
 
-    <!-- TERCİHLER MODALI -->
-    <div class="modal-overlay" id="preferencesModal" style="z-index: 1800;">
-        <div class="glass-box">
-            <button class="close-btn" onclick="closeModal('preferencesModal')"><span class="material-symbols-outlined">close</span></button>
-            <h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">Filtre ve Gizlilik</h2>
-            <div style="margin-bottom: 25px;">
-                <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
-                    <span style="color:gray; font-size:14px;">Maksimum Mesafe</span>
-                    <strong style="color:var(--primary-gold);" id="dist-val">50 km</strong>
-                </div>
-                <input type="range" min="1" max="100" value="50" class="pref-slider" id="max-distance-slider" oninput="document.getElementById('dist-val').innerText = this.value + ' km'">
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 25px; padding:15px; background:rgba(0,0,0,0.5); border-radius:12px; border:var(--glass-border);">
-                <div><strong style="color:white; display:block;">Hayalet Modu (Ghost)</strong><span style="font-size:12px; color:gray;">Sadece VIP (💎) özel.</span></div>
-                <label class="switch"><input type="checkbox" id="ghost-mode-toggle"><span class="slider"></span></label>
-            </div>
-            <button class="btn-premium" onclick="window.savePreferences()" style="margin-bottom: 10px;">Kaydet ve Yenile</button>
-        </div>
-    </div>
+  <!-- Genel alt sayfa (sheet) -->
+  <div class="overlay" id="sheet"><div class="sheet" id="sheet-inner"></div></div>
+  <div class="toast" id="toast"></div>
 
-    <!-- MESAJLAR VE YAYIN KANALLARI SEKMESİ -->
-    <div class="modal-overlay" id="messagesModal">
-        <div class="bottom-sheet">
-            <div class="sheet-header" style="padding-bottom:0; flex-direction:column; align-items:stretch;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                    <div style="display:flex; align-items:center; gap:10px;"><button class="header-icon" onclick="closeModal('messagesModal')"><span class="material-symbols-outlined">arrow_back</span></button>İletişim</div>
-                </div>
-                <div class="msg-tabs">
-                    <button class="msg-tab-btn active" id="tab-dms" onclick="window.switchMsgTab('dms')">Mesajlar</button>
-                    <button class="msg-tab-btn" id="tab-channels" onclick="window.switchMsgTab('channels')">Kanallar <span class="material-symbols-outlined" style="font-size:14px; vertical-align:middle;">campaign</span></button>
-                </div>
-            </div>
-            
-            <div id="dm-content" style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
-                <div id="dm-notes-container" class="dm-notes-wrapper">
-                    <div class="dm-note-item" onclick="openModal('addNoteModal')">
-                        <div class="dm-note-bubble add-note">+ Not</div>
-                        <div class="dm-note-avatar no-ring" style="background-image:url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100');" id="my-note-avatar"></div>
-                        <span style="font-size:11px; color:gray;">Sen</span>
-                    </div>
-                </div>
-                <div style="flex:1; overflow-y:auto;" id="dm-list-container"></div>
-            </div>
-
-            <div id="channels-content" style="flex:1; display:none; flex-direction:column; overflow-y:auto;">
-                <div class="channel-create-btn" id="btn-create-channel" onclick="openModal('createChannelModal')">+ Yeni Yayın Kanalı Oluştur</div>
-                <div id="channel-list-container"></div>
-            </div>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="createChannelModal" style="z-index: 1800;">
-        <div class="glass-box">
-            <button class="close-btn" onclick="closeModal('createChannelModal')"><span class="material-symbols-outlined">close</span></button>
-            <h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">Yayın Kanalı Aç</h2>
-            <div class="form-group"><input type="text" id="channel-name-input" placeholder="Kanal Adı (Örn: Duyurular)"></div>
-            <button class="btn-premium" id="btn-submit-channel">Kanalı Oluştur</button>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="addNoteModal" style="z-index: 1800;">
-        <div class="glass-box">
-            <button class="close-btn" onclick="closeModal('addNoteModal')"><span class="material-symbols-outlined">close</span></button>
-            <h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">Not Bırak</h2>
-            <div class="form-group"><input type="text" id="note-input" placeholder="Aklından ne geçiyor? (Maks 60 Karakter)" maxlength="60"></div>
-            <button class="btn-premium" id="btn-submit-note">Paylaş</button>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="chatRoomModal" style="z-index: 1600;">
-        <div class="bottom-sheet" style="height: 100dvh; border-radius: 0;">
-            <div class="sheet-header" style="padding-top: calc(15px + env(safe-area-inset-top));">
-                <button class="header-icon" onclick="closeModal('chatRoomModal'); window.openMessages();"><span class="material-symbols-outlined">arrow_back</span></button>
-                <div style="display:flex; align-items:center; gap:10px; position:relative;">
-                    <div id="chat-header-avatar" style="width:36px; height:36px; border-radius:50%; background-size:cover; border:var(--glass-border);"></div>
-                    <div id="chat-header-online-dot" class="online-dot" style="display:none; bottom:-2px; right:-2px; width:12px; height:12px;"></div>
-                    <span id="chat-header-name">Kullanıcı</span>
-                    <span id="chat-header-channel-badge" style="display:none; background:rgba(212,175,55,0.2); color:var(--primary-gold); font-size:10px; padding:2px 6px; border-radius:10px;">Yayın Kanalı</span>
-                </div>
-            </div>
-            <div class="chat-area" id="chat-messages"></div>
-            <div class="chat-input-container" id="chat-input-container">
-                <input type="text" id="chat-input" class="chat-input" placeholder="Mesaj yaz..." oninput="window.onChatInput()" onkeypress="if(event.key === 'Enter') window.sendChatMessage()">
-                <button class="chat-send-btn" onclick="window.sendChatMessage()"><span class="material-symbols-outlined">send</span></button>
-            </div>
-            <div id="channel-readonly-container" style="display:none; padding:20px; text-align:center; background:rgba(20,20,25,0.9); border-top:var(--glass-border); color:gray; font-size:13px;">Sadece yöneticiler bu kanala mesaj gönderebilir.</div>
-            <div id="channel-join-container" style="display:none; padding:15px; background:rgba(20,20,25,0.9); border-top:var(--glass-border);"><button class="btn-premium" onclick="window.joinChannelDB()">Kanala Katıl</button></div>
-        </div>
-    </div>
-
-    <!-- EKLENTİ MODALLARI -->
-    <div class="modal-overlay" id="addStoryModal">
-        <div class="glass-box">
-            <button class="close-btn" onclick="closeModal('addStoryModal')"><span class="material-symbols-outlined">close</span></button>
-            <h2 style="color:white; font-size:18px; text-align:center; margin-bottom:20px;">Hikaye Ekle</h2>
-            <div class="form-group"><input type="file" id="story-file" accept="image/*, video/*" style="width: 100%; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 12px; color: white;"></div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px; padding:15px; background:rgba(46, 204, 113, 0.1); border-radius:12px; border:1px solid rgba(46, 204, 113, 0.3);">
-                <div><strong style="color:#2ecc71; display:block;">Yakın Arkadaşlar</strong><span style="font-size:11px; color:gray;">Sadece seçili kişiler görsün.</span></div>
-                <label class="switch"><input type="checkbox" id="story-close-friends-toggle"><span class="slider" style="background-color:rgba(255,255,255,0.2);"></span></label>
-            </div>
-            <button id="btn-submit-story" class="btn-premium">Paylaş</button>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="userProfileModal" style="z-index: 1550;">
-        <div class="bottom-sheet">
-            <div class="sheet-header"><button class="header-icon" onclick="closeModal('userProfileModal')"><span class="material-symbols-outlined">arrow_back</span></button><span id="up-title" style="font-weight:bold;">Profil</span></div>
-            <div class="up-header-top">
-                <div class="up-avatar-container"><div class="up-avatar" id="up-avatar"></div></div>
-                <div class="up-stats"><div class="up-stat-item"><span id="up-post-count">0</span>Gönderi</div><div class="up-stat-item"><span id="up-follower-count">0</span>Takipçi</div><div class="up-stat-item"><span id="up-following-count">0</span>Takip</div></div>
-            </div>
-            <div class="up-bio-container"><div class="up-name" id="up-name">-</div><div class="up-bio" id="up-bio">-</div></div>
-            <div class="up-actions" style="display:flex; gap:10px;">
-                <button id="btn-follow-user" class="btn-up-action btn-follow" onclick="window.toggleFollowDB(this)">Takip Et</button>
-                <button id="btn-cf-user" class="btn-up-action" style="display:none; background:rgba(46,204,113,0.15); color:#2ecc71; border:1px solid rgba(46,204,113,0.4);" onclick="window.toggleCloseFriendDB(this)"><span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Yakın Arkadaş</button>
-            </div>
-            <div class="explore-scroll-area" style="border-top: var(--glass-border); padding-top: 2px;"><div class="grid-view" id="up-grid"></div></div>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="viewStoryModal" style="z-index: 1800; background:#000;"><div style="width:100%; height:100dvh; display:flex; flex-direction:column; position:relative;"><div style="width:100%; height:3px; background:rgba(255,255,255,0.3); position:absolute; top:calc(10px + env(safe-area-inset-top)); left:0; z-index:10; display:flex; padding:0 5px;"><div id="story-progress-fill" style="height:100%; background:white; width:0%; border-radius:2px;"></div></div><div style="position:absolute; top:calc(15px + env(safe-area-inset-top)); left:0; width:100%; padding:15px; display:flex; align-items:center; gap:10px; z-index:25; background:linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);"><div id="view-story-avatar" style="width:35px; height:35px; border-radius:50%; background-size:cover; border:2px solid var(--primary-gold);"></div><div style="display:flex; align-items:center; gap:8px;"><div id="view-story-username" style="color:white; font-weight:600; font-size:14px; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div><div id="view-story-time" style="color:rgba(255,255,255,0.7); font-size:12px; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div></div><button class="header-icon" style="margin-left:auto;" onclick="closeModal('viewStoryModal')"><span class="material-symbols-outlined">close</span></button></div><div style="flex:1; position:relative; overflow:hidden; display:flex; justify-content:center; align-items:center; background:#000;"><div class="media-blur-bg" id="view-story-blur"></div><div id="view-story-media-container" style="width:100%; height:100%; display:flex; justify-content:center; align-items:center; position:relative; z-index:1;"></div></div></div></div>
-    
-    <div class="modal-overlay" id="addModal"><div class="glass-box"><button class="close-btn" onclick="closeModal('addModal')"><span class="material-symbols-outlined">close</span></button><h2 style="color: white; font-size: 18px; margin-bottom: 20px; text-align: center;">VIP Gönderi Oluştur</h2><div class="form-group"><input type="file" id="add-image-file" accept="image/*, video/*" multiple style="width: 100%; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 12px; color: white; margin-top:5px;"></div><div class="form-group"><input type="text" id="add-music-url" placeholder="Arka Plan Müziği (Örn: MP3 Linki)" style="background: rgba(212,175,55,0.1); border-color: rgba(212,175,55,0.4);"></div><div class="form-group"><textarea id="add-caption" rows="3" placeholder="Açıklama..."></textarea></div><button type="button" id="btn-submit-post" class="btn-premium">Paylaş</button></div></div>
-    
-    <div class="modal-overlay" id="postDetailModal" style="z-index: 1600;"><div class="post-detail-box"><div class="sheet-header"><button class="header-icon" onclick="closeModal('postDetailModal')"><span class="material-symbols-outlined">arrow_back</span></button> Gönderi </div><div style="flex:1; overflow-y:auto; padding-bottom:30px;"><div style="display:flex; align-items:center; padding:12px 15px; gap:10px;"><div id="pd-header-avatar" style="width:34px; height:34px; border-radius:50%; background-size:cover; background-position:center; cursor:pointer; border: 1px solid var(--primary-gold);"></div><div style="flex:1; display:flex; align-items:center; gap:6px;"><strong id="pd-header-username" style="font-size:14px; cursor:pointer;">-</strong><span id="pd-time" style="color:rgba(255,255,255,0.5); font-size:12px; margin-left:5px;"></span></div></div><div class="post-detail-img-container"><div class="media-blur-bg" id="pd-blur"></div><div id="pd-media-container" style="width:100%; height:100%; display:flex; justify-content:center; align-items:center; z-index:1;"></div></div><div style="padding: 15px 20px;"><div style="display:flex; gap:15px; margin-bottom:10px;"><button class="header-icon" id="pd-btn-like" onclick="window.toggleLikeDB(this)"><span class="material-symbols-outlined">favorite</span></button><button class="header-icon" onclick="window.openCommentsDB()"><span class="material-symbols-outlined">chat_bubble</span></button></div><div style="font-weight:600; margin-bottom:5px; font-size:14px;"><span id="pd-likes">0</span> beğenme</div><div style="font-size: 14px;"><strong id="pd-user" style="margin-right:5px; cursor:pointer;">-</strong><span id="pd-caption" style="color:rgba(255,255,255,0.8);">-</span></div></div></div></div></div>
-
-    <div class="modal-overlay" id="commentsModal" style="z-index: 1700;"><div class="bottom-sheet" style="height: 75vh;"><div class="sheet-header"><button class="header-icon" onclick="closeModal('commentsModal')"><span class="material-symbols-outlined">close</span></button> Yorumlar</div><div style="flex:1; overflow-y:auto; padding:15px; display:flex; flex-direction:column; gap:5px;" id="comments-list"></div><div class="replying-indicator" id="replying-indicator-box"><span id="replying-to-text">Kullanıcıya yanıt veriliyor...</span><button class="header-icon" style="color:var(--primary-gold); font-size:18px;" onclick="window.cancelCommentReply()"><span class="material-symbols-outlined">close</span></button></div><div class="chat-input-container"><input type="text" id="new-comment-input" placeholder="Yorum ekle..." class="chat-input"><button onclick="window.submitComment()" style="background:none; border:none; color:var(--primary-gold); font-weight:bold; padding:0 10px; cursor:pointer; font-size:15px;">Paylaş</button></div></div></div>
-    
-    <div class="modal-overlay" id="reelsModal" style="padding:0; background: #000;"><button class="close-btn" onclick="closeModal('reelsModal')" style="z-index: 1000; top: calc(20px + env(safe-area-inset-top)); right: 20px; background: rgba(0,0,0,0.5);"><span class="material-symbols-outlined">close</span></button><div class="reels-box" id="reels-container"></div></div>
-    <div class="match-overlay" id="matchOverlay"><div class="match-title">Eşleştiniz!</div><div class="match-avatars"><div class="m-avatar left" id="match-my-avatar"></div><div class="m-avatar right" id="match-their-avatar"></div></div><div style="color: white; font-size: 16px; margin-bottom: 30px;" id="match-text"></div><div style="display:flex; flex-direction:column; gap:15px;"><button class="btn-msg" id="btn-match-msg"><span class="material-symbols-outlined">send</span> Mesaj Gönder</button><button class="btn-keep" onclick="window.closeMatch()">Devam Et</button></div></div>
-    <div class="modal-overlay" id="exploreModal"><div class="bottom-sheet"><div class="sheet-header" style="gap:10px;"><button class="header-icon" onclick="closeModal('exploreModal')"><span class="material-symbols-outlined">arrow_back</span></button><input type="text" class="search-input" id="search-input" placeholder="Kişi veya gönderi ara..." onkeyup="window.performSearch()"></div><div class="explore-users-container" id="explore-users-list"></div><div class="explore-scroll-area"><div class="grid-view" id="explore-grid"></div></div></div></div>
-    <div class="modal-overlay" id="notificationsModal"><div class="bottom-sheet"><div class="sheet-header"><button class="header-icon" onclick="closeModal('notificationsModal')"><span class="material-symbols-outlined">arrow_back</span></button> Bildirimler</div><div style="flex:1; overflow-y:auto;" id="noti-list"></div></div></div>
-
-    <script>
-        function openModal(id) { document.getElementById(id).classList.add('active'); document.body.style.overflow = 'hidden'; }
-        function closeModal(id) { document.getElementById(id).classList.remove('active'); document.body.style.overflow = 'auto'; const modal = document.getElementById(id); if(modal) { modal.querySelectorAll('video').forEach(vid => { vid.pause(); }); modal.querySelectorAll('audio').forEach(aud => { aud.pause(); }); } if(id === 'viewStoryModal') clearTimeout(window.storyTimeout); if(id === 'commentsModal') window.cancelCommentReply(); }
-        document.querySelectorAll('.modal-overlay').forEach(m => { m.addEventListener('click', (e) => { if(e.target === m && m.id !== 'authModal' && m.id !== 'splash-screen') closeModal(m.id); }); });
-        
-        window.switchAuthTab = function(tab) { document.getElementById('tab-login').classList.remove('active'); document.getElementById('tab-register').classList.remove('active'); document.getElementById('tab-' + tab).classList.add('active'); document.getElementById('form-login').classList.remove('active'); document.getElementById('form-register').classList.remove('active'); document.getElementById('form-' + tab).classList.add('active'); }
-        window.switchMsgTab = function(tab) { document.getElementById('tab-dms').classList.remove('active'); document.getElementById('tab-channels').classList.remove('active'); document.getElementById('tab-' + tab).classList.add('active'); document.getElementById('dm-content').style.display = tab === 'dms' ? 'flex' : 'none'; document.getElementById('channels-content').style.display = tab === 'channels' ? 'flex' : 'none'; }
-        window.openExplore = () => { openModal('exploreModal'); if(window.renderExploreGrid) window.renderExploreGrid(); }
-        window.openReels = () => { openModal('reelsModal'); if(window.renderReels) window.renderReels(); }
-        window.openMessages = () => { openModal('messagesModal'); if(window.loadDMs) window.loadDMs(); if(window.loadNotes) window.loadNotes(); if(window.loadChannels) window.loadChannels(); }
-        window.closeMatch = () => { const m = document.getElementById('matchOverlay'); if(m) m.classList.remove('active'); }
-        window.openNotifications = () => { openModal('notificationsModal'); const dot = document.getElementById('noti-dot'); if(dot) dot.style.display='none'; if(window.loadNotifications) window.loadNotifications(); }
-
-        function hideSplash() { sessionStorage.setItem("swinder_splashed", "true"); const spl = document.getElementById('splash-screen'); if(spl) { spl.style.opacity = '0'; setTimeout(() => spl.style.display = 'none', 400); } }
-        setTimeout(() => { hideSplash(); }, 1500);
-
-        window.isVideo = function(url) { if(!url) return false; return url.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i) !== null || url.includes('video'); }
-        window.getVideoThumbnail = function(url) { if(!url) return ''; if(window.isVideo(url)) return url.replace(/\.(mp4|webm|ogg|mov)(\?.*)?$/i, ".jpg$2"); return url; }
-
-        window.updateCarouselIndicator = function(carouselEl, postId) {
-            const scrollLeft = carouselEl.scrollLeft; const width = carouselEl.offsetWidth; const index = Math.round(scrollLeft / width);
-            const dots = document.querySelectorAll(`#dots-${postId} .carousel-dot`);
-            dots.forEach((dot, i) => { if(i === index) dot.classList.add('active'); else dot.classList.remove('active'); });
-        }
-    </script>
-
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-        import { getFirestore, collection, getDocs, doc, getDoc, addDoc, query, setDoc, where, updateDoc, deleteDoc, arrayUnion, arrayRemove, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
-
-        const firebaseConfig = { apiKey: "AIzaSyAb8OS_PIroDWGpApmPfrCkKltb_F6J__0", authDomain: "swinder-79534.firebaseapp.com", projectId: "swinder-79534", storageBucket: "swinder-79534.firebasestorage.app", messagingSenderId: "704644873549", appId: "1:704644873549:web:d95f561ec912b94cf2cb04" };
-        const app = initializeApp(firebaseConfig); const auth = getAuth(app); const db = getFirestore(app);
-        const CLOUD_NAME = "dv9c3ygco"; const UPLOAD_PRESET = "ntc9cq4y";
-        window.uploadMedia = async function(file) { const formData = new FormData(); formData.append("file", file); formData.append("upload_preset", UPLOAD_PRESET); const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, { method: 'POST', body: formData }); const data = await res.json(); return data.secure_url; }
-
-        window.globalUsersById = {}; window.globalUsersByName = {}; let currentUserProfile = null;
-        window.globalPosts = []; window.activeInteractPostId = null; window.activeInteractOwner = null;
-        window.activeChatId = null; window.isChannelMode = false; window.activeCommentReplyId = null; window.activeCommentReplyName = null;
-        window.activeStoryOwner = null; window.currentStoryGroup = []; window.currentStoryIndex = 0; window.activeInteractStoryId = null;
-        const adminEmail = "kcagatay239@gmail.com";
-
-        window.timeAgo = function(timeMs) {
-            if(!timeMs) return ""; const seconds = Math.floor((Date.now() - timeMs) / 1000); if(seconds < 60) return Math.max(1, seconds) + "sn";
-            let interval = seconds / 31536000; if (interval > 1) return Math.floor(interval) + "y"; interval = seconds / 2592000; if (interval > 1) return Math.floor(interval) + "a";
-            interval = seconds / 604800; if (interval > 1) return Math.floor(interval) + "h"; interval = seconds / 86400; if (interval > 1) return Math.floor(interval) + "g";
-            interval = seconds / 3600; if (interval > 1) return Math.floor(interval) + "s"; interval = seconds / 60; return Math.floor(interval) + "d";
-        }
-
-        // ================= GİRİŞ VE KAYIT İŞLEMLERİ (ONARILDI) =================
-        document.getElementById('btn-login')?.addEventListener('click', async () => {
-            const btn = document.getElementById('btn-login');
-            try {
-                btn.innerText = "Giriş Yapılıyor...";
-                await signInWithEmailAndPassword(auth, document.getElementById('login-email').value, document.getElementById('login-pass').value);
-                window.location.reload();
-            } catch (err) {
-                btn.innerText = "Oturum Aç";
-                if(err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
-                    alert("E-posta veya şifre hatalı! Lütfen kontrol edin veya hesabınız yoksa Kayıt Olun.");
-                } else {
-                    alert("Giriş yapılamadı: " + err.message);
-                }
-            }
-        });
-
-        document.getElementById('btn-register')?.addEventListener('click', async () => {
-            const name = document.getElementById('reg-name').value.trim();
-            const email = document.getElementById('reg-email').value.trim();
-            const pass = document.getElementById('reg-pass').value;
-            if(!name || !email || !pass) return alert("Tüm alanları doldurun!");
-            const btn = document.getElementById('btn-register');
-            btn.innerText = "Hesap Oluşturuluyor...";
-            try {
-                const uc = await createUserWithEmailAndPassword(auth, email, pass);
-                await updateProfile(uc.user, { displayName: name });
-                // Oto Admin Takip
-                let followingList = [];
-                try {
-                    const adminQ = await getDocs(query(collection(db, "kullanicilar"), where("email", "==", adminEmail)));
-                    if(!adminQ.empty) { const adminDoc = adminQ.docs[0]; followingList.push(adminDoc.id); await updateDoc(doc(db, "kullanicilar", adminDoc.id), { followers: arrayUnion(uc.user.uid) }); }
-                } catch(e) {}
-                
-                await setDoc(doc(db, "kullanicilar", uc.user.uid), { displayName: name, email: email, following: followingList, followers: [], closeFriends: [], isPremium: false });
-                window.location.reload();
-            } catch (e) {
-                btn.innerText = "VIP Hesabını Oluştur";
-                alert("Kayıt hatası: " + e.message);
-            }
-        });
-
-        window.loadAllData = async function() {
-            try {
-                const usersSnap = await getDocs(collection(db, "kullanicilar")); window.globalUsersById = {}; window.globalUsersByName = {};
-                usersSnap.forEach(uDoc => { const d = uDoc.data(); d.uid = uDoc.id; window.globalUsersById[uDoc.id] = d; if(d.displayName) window.globalUsersByName[d.displayName] = d; });
-                const postSnap = await getDocs(collection(db, "gonderiler")); window.globalPosts = []; 
-                postSnap.forEach(doc => { window.globalPosts.push({ id: doc.id, ...doc.data() }); });
-                window.globalPosts.sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-            } catch(e) { console.warn("Veri yükleme hatası", e); }
-        }
-
-        // ================= TEMEL UI YÜKLEYİCİLER (KALKANLI) =================
-        window.loadNotes = async function() {
-            const container = document.getElementById('dm-notes-container'); if(!container) return;
-            const myAvatar = currentUserProfile?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
-            document.getElementById('my-note-avatar').style.backgroundImage = `url('${myAvatar}')`;
-            const children = container.querySelectorAll('.dm-note-item:not(:first-child)'); children.forEach(c => c.remove());
-            try {
-                const snap = await getDocs(query(collection(db, "notlar"), where("expiresAt", ">", new Date())));
-                let notes = []; snap.forEach(d => notes.push({id: d.id, ...d.data()}));
-                notes.sort((a,b) => b.createdAt.seconds - a.createdAt.seconds);
-                let seenUsers = new Set();
-                notes.forEach(note => {
-                    if(note.username !== auth.currentUser.displayName && !seenUsers.has(note.uid)) {
-                        seenUsers.add(note.uid); const userInfo = window.globalUsersById[note.uid];
-                        if(userInfo) {
-                            const av = userInfo.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
-                            container.insertAdjacentHTML('beforeend', `<div class="dm-note-item" onclick="closeModal('messagesModal'); window.openUserProfile('${note.username}')"><div class="dm-note-bubble">${note.text}</div><div class="dm-note-avatar no-ring" style="background-image:url('${av.replace(/'/g, "\\'")}');"></div><span style="font-size:11px; color:gray; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:65px; text-align:center;">${note.username}</span></div>`);
-                        }
-                    }
-                });
-            } catch(e) {}
-        }
-
-        window.loadProfilesForDeck = async function() { 
-            const swipeContainer = document.getElementById('swipe-container'); if(!swipeContainer) return;
-            const myUid = auth.currentUser ? auth.currentUser.uid : null; if(!myUid) return; 
-            try {
-                const mySwipesSnap = await getDocs(query(collection(db, "kaydirmalar"), where("swiperId", "==", myUid)));
-                const swipedIds = new Set(); mySwipesSnap.forEach(doc => swipedIds.add(doc.data().swipedId)); 
-                const likedMeSnap = await getDocs(query(collection(db, "kaydirmalar"), where("swipedId", "==", myUid)));
-                const likedMeIds = new Set(); likedMeSnap.forEach(doc => { const d = doc.data(); if(d.action === "right" || d.action === "super") likedMeIds.add(d.swiperId); });
-                
-                if(!currentUserProfile) return;
-                const profiles = []; const myLat = currentUserProfile.lat; const myLng = currentUserProfile.lng; const maxD = currentUserProfile.maxDistance || 50;
-
-                Object.values(window.globalUsersById).forEach(u => { 
-                    if(u.uid !== myUid && !swipedIds.has(u.uid) && u.displayName) { 
-                        if (u.ghostMode && !likedMeIds.has(u.uid)) return;
-                        let distance = 0; if(myLat && u.lat && window.getDistanceFromLatLonInKm) distance = window.getDistanceFromLatLonInKm(myLat, myLng, u.lat, u.lng);
-                        if(myLat && u.lat && distance > maxD) return; 
-                        profiles.push({ uid: u.uid, name: u.displayName, age: window.calcAge(u.birthdate), bio: (u.bio || "Swinder Üyesi") + (distance>0 ? ` • ${Math.round(distance)} km uzakta` : ''), img: u.avatar || "https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=800", isPremium: u.isPremium || (u.displayName || '').toLowerCase().includes('çağatay') }); 
-                    } 
-                }); 
-                if(profiles.length === 0) { const es = document.getElementById('empty-state'); if(es) es.style.display = 'flex'; return; } 
-                profiles.reverse().forEach((p, index) => { 
-                    const isP = p.isPremium ? instaGoldTick : ''; 
-                    swipeContainer.insertAdjacentHTML('beforeend', `<div class="swipe-card" data-uid="${p.uid}" data-name="${p.name}" data-img="${p.img}" style="z-index: ${1000 - index};"><div class="card-img-bg" style="background-image: url('${p.img.replace(/'/g, "\\'")}');"></div><div class="card-overlay"></div><div class="swipe-stamp stamp-like">LIKE</div><div class="swipe-stamp stamp-nope">NOPE</div><div class="card-info"><div class="card-details"><div class="card-name">${p.name} <span class="card-age">${p.age}</span> ${isP}</div><div class="card-bio">${p.bio}</div></div></div></div>`); 
-                }); window.initSwipeLogic(); 
-            } catch(e) {}
-        }
-        
-        window.initSwipeLogic = function() { const cards = Array.from(document.querySelectorAll('.swipe-card:not(.removed)')); if(cards.length === 0) return; cards.forEach(card => { const likeStamp = card.querySelector('.stamp-like'); const nopeStamp = card.querySelector('.stamp-nope'); let startX = 0, currentX = 0; const onDrag = (e) => { const clientX = e.type.includes('mouse') ? e.pageX : e.touches[0].clientX; currentX = clientX - startX; card.style.transform = `translateX(${currentX}px) rotate(${currentX * 0.05}deg)`; if (currentX > 0) { likeStamp.style.opacity = currentX / 100; nopeStamp.style.opacity = 0; } else { nopeStamp.style.opacity = Math.abs(currentX) / 100; likeStamp.style.opacity = 0; } }; const endDrag = (e) => { document.removeEventListener('mousemove', onDrag); document.removeEventListener('touchmove', onDrag); document.removeEventListener('mouseup', endDrag); document.removeEventListener('touchend', endDrag); card.classList.remove('moving'); if (currentX > 120) { card.classList.add('removed'); window.processSwipe(card, 'right'); } else if (currentX < -120) { card.classList.add('removed'); window.processSwipe(card, 'left'); } else { card.style.transform = `translateX(0px) rotate(0deg)`; likeStamp.style.opacity = 0; nopeStamp.style.opacity = 0; } currentX = 0; }; const startDrag = (e) => { const currentTopCard = document.querySelector('.swipe-card:not(.removed)'); if (card !== currentTopCard) return; startX = e.type.includes('mouse') ? e.pageX : e.touches[0].clientX; card.classList.add('moving'); document.addEventListener('mousemove', onDrag); document.addEventListener('touchmove', onDrag, {passive: false}); document.addEventListener('mouseup', endDrag); document.addEventListener('touchend', endDrag); }; card.addEventListener('mousedown', startDrag); card.addEventListener('touchstart', startDrag, {passive: true}); }); }
-        window.buttonSwipe = function(d) { const topCard = document.querySelector('.swipe-card:not(.removed)'); if(!topCard) return; topCard.classList.add('removed'); if(d === 'right' || d === 'super') topCard.querySelector('.stamp-like').style.opacity = 1; else topCard.querySelector('.stamp-nope').style.opacity = 1; window.processSwipe(topCard, d); }
-        window.processSwipe = async function(card, direction) { const endX = (direction === 'right' || direction === 'super') ? window.innerWidth : -window.innerWidth; card.style.transition = 'transform 0.4s ease-out, opacity 0.4s ease-out'; card.style.transform = `translateX(${endX}px) rotate(${direction === 'left' ? -30 : 30}deg)`; card.style.opacity = '0'; const user = auth.currentUser; const theirUid = card.dataset.uid; const theirName = card.dataset.name; const theirImg = card.dataset.img; if (user) { await setDoc(doc(db, "kaydirmalar", `${user.uid}_${theirUid}`), { swiperId: user.uid, swipedId: theirUid, action: direction, timestamp: new Date() }); if (direction === 'right' || direction === 'super') { const theirSwipe = await getDoc(doc(db, "kaydirmalar", `${theirUid}_${user.uid}`)); if(theirSwipe.exists() && (theirSwipe.data().action === 'right' || theirSwipe.data().action === 'super')) { const matchQ = await getDocs(query(collection(db, "eslesmeler"), where("users", "array-contains", user.uid))); let alreadyMatched = false; matchQ.forEach(d => { if(d.data().users.includes(theirUid)) alreadyMatched = true; }); if(!alreadyMatched) { const matchRef = await addDoc(collection(db, "eslesmeler"), { users: [user.uid, theirUid], userNames: [user.displayName, theirName], lastMessage: "Yeni Eşleşme!", updatedAt: new Date() }); const mma = document.getElementById('match-my-avatar'); if(mma) mma.style.backgroundImage = `url('${currentUserProfile?.avatar || "https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=200"}')`; const mta = document.getElementById('match-their-avatar'); if(mta) mta.style.backgroundImage = `url('${theirImg}')`; const mt = document.getElementById('match-text'); if(mt) mt.innerHTML = `Sen ve <strong>${theirName}</strong> birbirinizi beğendiniz!`; const bmm = document.getElementById('btn-match-msg'); if(bmm) bmm.onclick = () => { window.closeMatch(); window.openChatRoom(matchRef.id, theirName, theirImg, theirUid); }; const mo = document.getElementById('matchOverlay'); if(mo) mo.classList.add('active'); } } } } setTimeout(() => { card.remove(); const rem = document.querySelectorAll('.swipe-card:not(.removed)'); if(rem.length === 0) { const es = document.getElementById('empty-state'); if(es) es.style.display = 'flex'; } }, 400); }
-
-        window.loadStories = async function() {
-            const stContainer = document.getElementById('stories-container'); if(!stContainer) return;
-            stContainer.innerHTML = `<div class="story-item" onclick="openModal('addStoryModal')"><div class="story-ring add-story"><div class="story-img" style="display:flex; justify-content:center; align-items:center; color:gray; background:rgba(255,255,255,0.1);"><span class="material-symbols-outlined">add</span></div></div><span class="story-name">Sen</span></div>`;
-            try {
-                const snapshot = await getDocs(collection(db, "hikayeler"));
-                let storyDocs = []; snapshot.forEach(doc => storyDocs.push({id: doc.id, ...doc.data()}));
-                storyDocs.sort((a,b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
-                
-                let storiesByUser = {};
-                storyDocs.forEach(data => { 
-                    const isMe = auth.currentUser && data.username === auth.currentUser.displayName;
-                    const ownerProfile = window.globalUsersById[data.uid];
-                    let canSee = true;
-                    if(data.isCloseFriends && !isMe) { const ownerCF = ownerProfile?.closeFriends || []; if(!ownerCF.includes(auth.currentUser.uid)) canSee = false; }
-                    
-                    if(canSee) {
-                        if(!storiesByUser[data.username]) storiesByUser[data.username] = { list: [], hasCF: false }; 
-                        if(data.isCloseFriends) storiesByUser[data.username].hasCF = true;
-                        const timeMs = data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now();
-                        storiesByUser[data.username].list.push({id: data.id, url: data.imageUrl, timeMs: timeMs}); 
-                    }
-                });
-
-                for(let username in storiesByUser) {
-                    const uInfo = window.globalUsersByName[username]; if(!uInfo) continue; 
-                    const isMe = auth.currentUser && username === auth.currentUser.displayName;
-                    const followingList = currentUserProfile?.following || []; const isFollowing = followingList.includes(uInfo.uid);
-                    
-                    if(isMe || isFollowing) {
-                        const sAvatar = uInfo.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100'; 
-                        const safeAvatar = encodeURIComponent(sAvatar); const safeUsername = encodeURIComponent(username); const storiesJson = encodeURIComponent(JSON.stringify(storiesByUser[username].list));
-                        const ringClass = storiesByUser[username].hasCF ? 'close-friends' : '';
-                        const cfBadge = storiesByUser[username].hasCF ? '<div class="cf-badge"><span class="material-symbols-outlined" style="font-size:10px;">stars</span></div>' : '';
-                        let thumbUrl = storiesByUser[username].list[storiesByUser[username].list.length-1].url; 
-                        if(window.isVideo(thumbUrl)) thumbUrl = window.getVideoThumbnail(thumbUrl);
-                        
-                        stContainer.insertAdjacentHTML('beforeend', `<div class="story-item" onclick="window.viewGroupedStory('${safeUsername}', '${safeAvatar}', '${storiesJson}')"><div class="story-ring ${ringClass}"><div class="story-img" style="background-image: url('${thumbUrl.replace(/'/g, "\\'")}');"></div>${cfBadge}</div><span class="story-name">${username.split(' ')[0]}</span></div>`);
-                    }
-                }
-            } catch(e){}
-        }
-
-        window.renderReels = function() {
-            const rc = document.getElementById('reels-container'); if(!rc) return; rc.innerHTML = ''; 
-            const unarchivedPosts = window.globalPosts.filter(p => !p.isArchived);
-            if(unarchivedPosts.length === 0) { rc.innerHTML = '<div style="color:white; text-align:center; padding-top:50vh;">Gönderi yok.</div>'; return; }
-            
-            unarchivedPosts.forEach(data => {
-                const pInfo = window.globalUsersByName[data.username] || {}; 
-                const av = pInfo.avatar ? `url('${pInfo.avatar}')` : `url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100')`; 
-                const likedClass = (auth.currentUser && data.likedBy && data.likedBy.includes(auth.currentUser.displayName)) ? 'liked' : ''; 
-                const isP = (pInfo.isPremium || (data.username || '').toLowerCase().includes('çağatay')) ? instaGoldTick : '';
-                
-                const mediaUrls = data.imageUrls && data.imageUrls.length > 0 ? data.imageUrls : [data.imageUrl];
-                
-                let slidesHtml = ''; let dotsHtml = '';
-                mediaUrls.forEach((url, index) => {
-                    const isVid = window.isVideo(url);
-                    const activeClass = index === 0 ? 'active' : '';
-                    if(mediaUrls.length > 1) dotsHtml += `<div class="carousel-dot ${activeClass}"></div>`;
-                    
-                    if(isVid) { slidesHtml += `<div class="carousel-slide"><video src="${url}" preload="none" poster="${window.getVideoThumbnail(url)}" loop playsinline style="width:100%; height:100%; object-fit:contain;" onclick="this.muted = !this.muted" ondblclick="window.toggleLikeDB(this.parentElement.parentElement.parentElement.querySelector('.btn-like'), '${data.id}', '${data.username}')"></video></div>`; } 
-                    else { slidesHtml += `<div class="carousel-slide"><img src="${url}" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:contain;" ondblclick="window.toggleLikeDB(this.parentElement.parentElement.parentElement.querySelector('.btn-like'), '${data.id}', '${data.username}')"/></div>`; }
-                });
-
-                let musicHtml = ''; let audioHtml = '';
-                if(data.musicUrl) { musicHtml = `<div class="music-badge"><span class="material-symbols-outlined">music_note</span> VIP Ses Paneli</div>`; audioHtml = `<audio class="post-audio" src="${data.musicUrl}" loop preload="none"></audio>`; }
-                
-                const timeMs = data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now();
-
-                rc.insertAdjacentHTML('beforeend', `
-                <div class="reel-item">
-                    <div class="media-blur-bg" style="background-image: url('${mediaUrls[0].replace(/'/g, "\\'")}');"></div>
-                    ${musicHtml}${audioHtml}
-                    <div class="carousel-wrapper" onscroll="window.updateCarouselIndicator(this, '${data.id}')">${slidesHtml}</div>
-                    <div class="carousel-indicators" id="dots-${data.id}">${dotsHtml}</div>
-                    <div class="reel-overlay"></div>
-                    <div class="reel-content">
-                        <div class="reel-info">
-                            <div class="reel-user" data-user="${data.username}" onclick="closeModal('reelsModal'); window.openUserProfile(this.dataset.user)">
-                                <div class="reel-avatar" style="background-image:${av};"></div>${data.username}${isP}
-                            </div>
-                            <div class="reel-caption">${data.caption || ''}</div>
-                            <div style="font-size:11px; color:rgba(255,255,255,0.6); margin-top:4px;">${window.timeAgo(timeMs)} önce</div>
-                        </div>
-                        <div class="reel-actions">
-                            <button class="reel-action-btn btn-like ${likedClass}" onclick="window.toggleLikeDB(this, '${data.id}', '${data.username}')"><span class="material-symbols-outlined">favorite</span><span class="reel-action-text" id="like-count-${data.id}">${data.likesCount||0}</span></button>
-                            <button class="reel-action-btn" onclick="window.activeInteractPostId='${data.id}'; window.activeInteractOwner='${data.username}'; window.openCommentsDB();"><span class="material-symbols-outlined">chat_bubble</span></button>
-                            <button class="reel-action-btn" onclick="window.activeShareUrl='${mediaUrls[0]}'; window.openShareModal();"><span class="material-symbols-outlined">send</span></button>
-                        </div>
-                    </div>
-                </div>`);
-            });
-
-            if(window.reelsObserver) window.reelsObserver.disconnect();
-            window.reelsObserver = new IntersectionObserver((entries) => { entries.forEach(entry => { const vids = entry.target.querySelectorAll('video'); const audios = entry.target.querySelectorAll('audio'); if(entry.isIntersecting) { vids.forEach(vid => vid.play().catch(e=>{})); audios.forEach(aud => aud.play().catch(e=>{})); } else { vids.forEach(vid => vid.pause()); audios.forEach(aud => aud.pause()); } }); }, { threshold: 0.6 });
-            document.querySelectorAll('.reel-item').forEach(item => window.reelsObserver.observe(item));
-        }
-
-        window.renderExploreGrid = async function() {
-            const grid = document.getElementById('explore-grid'); if(!grid) return;
-            const myUid = auth.currentUser ? auth.currentUser.uid : null; const currentName = auth.currentUser ? auth.currentUser.displayName : '';
-            const filterText = document.getElementById('search-input').value.toLocaleLowerCase('tr-TR'); grid.innerHTML = ''; const userList = document.getElementById('explore-users-list'); if(userList) userList.innerHTML = '';
-            let matchedUsers = Object.values(window.globalUsersById).filter(u => u.displayName && u.displayName.toLocaleLowerCase('tr-TR').includes(filterText) && u.uid !== myUid);
-            if(filterText && matchedUsers.length > 0 && userList) { 
-                userList.style.display = 'block'; 
-                matchedUsers.forEach(u => { const av = u.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100'; const isP = (u.isPremium || (u.displayName || '').toLowerCase().includes('çağatay')) ? instaGoldTick : ''; userList.insertAdjacentHTML('beforeend', `<div class="list-item" data-user="${(u.displayName || '').replace(/"/g, '&quot;')}" onclick="closeModal('exploreModal'); window.openUserProfile(this.dataset.user)" style="padding: 10px 20px;"><div class="list-avatar" style="background-image: url('${av}'); width: 40px; height: 40px;"></div><div class="list-text"><strong style="color:white; font-size:15px;">${u.displayName}${isP}</strong></div></div>`); }); 
-            } else if(userList) { userList.style.display = 'none'; }
-            
-            let filteredPosts = window.globalPosts.filter(p => p.username !== currentName && !p.isArchived);
-            if(filterText) filteredPosts = filteredPosts.filter(p => (p.caption||'').toLocaleLowerCase('tr-TR').includes(filterText) || (p.username||'').toLocaleLowerCase('tr-TR').includes(filterText));
-            if(filteredPosts.length === 0 && (!filterText || (userList && userList.innerHTML === ''))) { grid.innerHTML = '<div style="grid-column: span 3; text-align: center; color: gray; padding: 40px; font-size: 13px;">Sonuç bulunamadı.</div>'; return;}
-            
-            filteredPosts.forEach(p => { 
-                const dataStr = safeEncode(JSON.stringify(p)); 
-                const thumbMediaUrl = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
-                const isVid = window.isVideo(thumbMediaUrl); const bgUrl = isVid ? window.getVideoThumbnail(thumbMediaUrl) : thumbMediaUrl; 
-                const isMulti = p.imageUrls && p.imageUrls.length > 1; let iconHtml = '';
-                if(isMulti) iconHtml = '<span class="material-symbols-outlined grid-video-icon">collections</span>'; else if(isVid) iconHtml = '<span class="material-symbols-outlined grid-video-icon">play_circle</span>';
-                
-                grid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); 
-            });
-        }
-        window.performSearch = () => window.renderExploreGrid();
-
-        window.openUserProfile = function(username) {
-            let pInfo = window.globalUsersByName[username] || {}; const isP = (pInfo.isPremium || (username || '').toLowerCase().includes('çağatay')) ? instaGoldTick : ''; 
-            document.getElementById('up-title').innerText = username; document.getElementById('up-name').innerHTML = `${username} ${isP}`; 
-            document.getElementById('up-bio').innerText = pInfo.bio || 'Swinder VIP Üyesi'; 
-            const ua = document.getElementById('up-avatar'); if(ua) ua.style.backgroundImage = pInfo.avatar ? `url('${pInfo.avatar.replace(/'/g, "\\'")}')` : `url('https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=200')`;
-            
-            const userPosts = window.globalPosts.filter(p => p.username === username && !p.isArchived); 
-            document.getElementById('up-post-count').innerText = userPosts.length; document.getElementById('up-follower-count').innerText = (pInfo.followers || []).length; document.getElementById('up-following-count').innerText = (pInfo.following || []).length;
-            
-            const btnFollow = document.getElementById('btn-follow-user'); 
-            if(btnFollow) { 
-                if(auth.currentUser && auth.currentUser.displayName === username) { btnFollow.style.display = 'none'; } 
-                else { 
-                    btnFollow.style.display = 'block'; 
-                    if(currentUserProfile && currentUserProfile.following && currentUserProfile.following.includes(pInfo.uid)) { btnFollow.classList.add('following'); btnFollow.innerText="Takibi Bırak"; btnFollow.style.background="rgba(255,255,255,0.15)"; btnFollow.style.color="white"; } 
-                    else { btnFollow.classList.remove('following'); btnFollow.innerText="Takip Et"; btnFollow.style.background="var(--primary-gold)"; btnFollow.style.color="black"; } 
-                } 
-            }
-
-            const btnCF = document.getElementById('btn-cf-user'); 
-            if(btnCF) { 
-                if(auth.currentUser && auth.currentUser.displayName !== username) { 
-                    btnCF.style.display = 'block'; btnCF.dataset.targetUid = pInfo.uid;
-                    const myCFList = currentUserProfile?.closeFriends || [];
-                    if(myCFList.includes(pInfo.uid)) { btnCF.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Çıkar`; btnCF.style.background = "rgba(255,255,255,0.1)"; btnCF.style.color = "white"; } 
-                    else { btnCF.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Yakın Arkadaş`; btnCF.style.background = "rgba(46,204,113,0.15)"; btnCF.style.color = "#2ecc71"; }
-                } else { btnCF.style.display = 'none'; }
-            }
-            
-            const upGrid = document.getElementById('up-grid'); if(upGrid) { 
-                upGrid.innerHTML = ''; if(userPosts.length === 0) upGrid.innerHTML = '<div style="grid-column: span 3; text-align: center; color: gray; padding: 30px; font-size:13px;">Gönderi yok.</div>'; 
-                userPosts.forEach(p => { 
-                    const dataStr = safeEncode(JSON.stringify(p)); 
-                    const thumbMediaUrl = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
-                    const isVid = window.isVideo(thumbMediaUrl); const bgUrl = isVid ? window.getVideoThumbnail(thumbMediaUrl) : thumbMediaUrl; 
-                    const isMulti = p.imageUrls && p.imageUrls.length > 1; let iconHtml = '';
-                    if(isMulti) iconHtml = '<span class="material-symbols-outlined grid-video-icon">collections</span>'; else if(isVid) iconHtml = '<span class="material-symbols-outlined grid-video-icon">play_circle</span>';
-                    upGrid.insertAdjacentHTML('beforeend', `<div class="grid-item" style="background-image: url('${bgUrl.replace(/'/g, "\\'")}');" onclick="window.openPostDetail('${p.id}', '${dataStr}')">${iconHtml}</div>`); 
-                }); 
-            }
-            openModal('userProfileModal');
-        }
-
-        window.openPostDetail = function(postId, dataStr) {
-            const data = JSON.parse(decodeURIComponent(dataStr)); window.activeInteractPostId = postId; window.activeInteractOwner = data.username; 
-            const mediaUrls = data.imageUrls && data.imageUrls.length > 0 ? data.imageUrls : [data.imageUrl]; window.activeShareUrl = mediaUrls[0]; 
-            const mediaContainer = document.getElementById('pd-media-container'); if(!mediaContainer) return;
-            
-            let slidesHtml = ''; let dotsHtml = '';
-            mediaUrls.forEach((url, index) => {
-                const isVid = window.isVideo(url); const activeClass = index === 0 ? 'active' : '';
-                if(mediaUrls.length > 1) dotsHtml += `<div class="carousel-dot ${activeClass}"></div>`;
-                if(isVid) { slidesHtml += `<div class="carousel-slide"><video src="${url}" preload="none" poster="${window.getVideoThumbnail(url)}" autoplay loop playsinline controls style="max-width:100%; max-height:100%; position:relative; z-index:1;"></video></div>`; } 
-                else { slidesHtml += `<div class="carousel-slide"><img src="${url}" loading="lazy" decoding="async" style="max-width:100%; max-height:100%; object-fit:contain; position:relative; z-index:1;" /></div>`; }
-            });
-            mediaContainer.innerHTML = `<div class="carousel-wrapper" onscroll="window.updateCarouselIndicator(this, 'pd-${data.id}')">${slidesHtml}</div><div class="carousel-indicators" style="bottom:20px;" id="dots-pd-${data.id}">${dotsHtml}</div>`;
-            const bgElement = document.getElementById('pd-blur'); if(bgElement) { if(window.isVideo(mediaUrls[0])) bgElement.style.backgroundImage = 'none'; else bgElement.style.backgroundImage = `url('${mediaUrls[0].replace(/'/g, "\\'")}')`; }
-            if(data.musicUrl) { mediaContainer.insertAdjacentHTML('beforeend', `<audio autoplay loop src="${data.musicUrl}"></audio> <div class="music-badge"><span class="material-symbols-outlined">music_note</span></div>`); }
-            
-            let pInfo = window.globalUsersByName[data.username] || {}; const isP = (pInfo.isPremium || (data.username || '').toLowerCase().includes('çağatay')) ? instaGoldTick : ''; const avatarUrl = pInfo.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
-            const headerAvatar = document.getElementById('pd-header-avatar'); if(headerAvatar) { headerAvatar.style.backgroundImage = `url('${avatarUrl.replace(/'/g, "\\'")}')`; headerAvatar.onclick = () => { closeModal('postDetailModal'); window.openUserProfile(data.username); }; }
-            const headerName = document.getElementById('pd-header-username'); if(headerName) { headerName.innerHTML = data.username + isP; headerName.onclick = () => { closeModal('postDetailModal'); window.openUserProfile(data.username); }; }
-            const timeMs = data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now(); const ptEl = document.getElementById('pd-time'); if(ptEl) ptEl.innerText = window.timeAgo(timeMs);
-            const inlineFollowBtn = document.getElementById('pd-btn-inline-follow');
-            if(inlineFollowBtn && auth.currentUser) {
-                if(auth.currentUser.displayName === data.username) { inlineFollowBtn.style.display = 'none'; } 
-                else { const followingList = currentUserProfile?.following || []; if(followingList.includes(pInfo.uid)) { inlineFollowBtn.style.display = 'none'; } else { inlineFollowBtn.style.display = 'block'; inlineFollowBtn.dataset.targetUid = pInfo.uid; inlineFollowBtn.innerText = "• Takip Et"; inlineFollowBtn.style.color = "#3498db"; } }
-            }
-            const pu = document.getElementById('pd-user'); if(pu) { pu.dataset.user = data.username; pu.innerHTML = data.username + isP; pu.onclick = () => { closeModal('postDetailModal'); window.openUserProfile(data.username); }; } 
-            document.getElementById('pd-caption').innerText = data.caption || ''; document.getElementById('pd-likes').innerText = data.likesCount || 0;
-            const btnLike = document.getElementById('pd-btn-like'); if(btnLike) { if(auth.currentUser && data.likedBy && data.likedBy.includes(auth.currentUser.displayName)) btnLike.classList.add('liked'); else btnLike.classList.remove('liked'); }
-            
-            const adminControls = document.getElementById('admin-controls'); 
-            if(adminControls) { const isAdminUser = auth.currentUser && (auth.currentUser.email === adminEmail || auth.currentUser.displayName === data.username); adminControls.style.display = isAdminUser ? 'flex' : 'none'; }
-            openModal('postDetailModal');
-        }
-
-        window.toggleFollowInline = async function(btnElement) { const user = auth.currentUser; if(!user) return; const targetUid = btnElement.dataset.targetUid; if(!targetUid) return; btnElement.innerText = "Takip Ediliyor"; btnElement.style.color = "gray"; const myRef = doc(db, "kullanicilar", user.uid); const targetRef = doc(db, "kullanicilar", targetUid); try { await updateDoc(myRef, { following: arrayUnion(targetUid) }); await updateDoc(targetRef, { followers: arrayUnion(user.uid) }); if(currentUserProfile) { if(!currentUserProfile.following) currentUserProfile.following=[]; currentUserProfile.following.push(targetUid); } setTimeout(() => { btnElement.style.display = 'none'; }, 1000); } catch(e){} }
-        window.toggleLikeDB = async function(btnElement, forcePostId=null, forceOwner=null) { const user = auth.currentUser; if(!user) return; const postId = forcePostId || window.activeInteractPostId; const owner = forceOwner || window.activeInteractOwner; if(!postId) return; const isLiked = btnElement.classList.contains('liked'); const postRef = doc(db, "gonderiler", postId); const likeSpan = document.getElementById('pd-likes'); const postData = window.globalPosts.find(p=>p.id===postId); let currentLikes = postData ? (postData.likesCount||0) : 0; if(isLiked) { btnElement.classList.remove('liked'); if(likeSpan && window.activeInteractPostId===postId) likeSpan.innerText = currentLikes - 1; await updateDoc(postRef, { likedBy: arrayRemove(user.displayName), likesCount: currentLikes - 1 }); if(postData) postData.likesCount -= 1; } else { btnElement.classList.add('liked'); if(likeSpan && window.activeInteractPostId===postId) likeSpan.innerText = currentLikes + 1; await updateDoc(postRef, { likedBy: arrayUnion(user.displayName), likesCount: currentLikes + 1 }); if(postData) postData.likesCount += 1; if(owner && owner !== user.displayName) await addDoc(collection(db, "bildirimler"), { to: owner, from: user.displayName, text: 'gönderini beğendi.', createdAt: new Date() }); } }
-        window.toggleCloseFriendDB = async function(btnElement) { const user = auth.currentUser; if(!user) return; const targetUid = btnElement.dataset.targetUid; if(!targetUid) return; const myRef = doc(db, "kullanicilar", user.uid); const myCFList = currentUserProfile?.closeFriends || []; const isAdded = myCFList.includes(targetUid); btnElement.innerText = "İşleniyor..."; try { if(isAdded) { await updateDoc(myRef, { closeFriends: arrayRemove(targetUid) }); currentUserProfile.closeFriends = myCFList.filter(id => id !== targetUid); btnElement.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Yakın Arkadaş`; btnElement.style.background = "rgba(46,204,113,0.15)"; btnElement.style.color = "#2ecc71"; } else { await updateDoc(myRef, { closeFriends: arrayUnion(targetUid) }); currentUserProfile.closeFriends.push(targetUid); btnElement.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px; vertical-align:text-bottom;">stars</span> Çıkar`; btnElement.style.background = "rgba(255,255,255,0.1)"; btnElement.style.color = "white"; } if(window.loadStories) window.loadStories(); } catch(e) {} }
-
-        window.openCommentsDB = async function(postId=null) {
-            const pId = postId || window.activeInteractPostId; if(!pId) return; window.activeInteractPostId = pId; openModal('commentsModal'); const list = document.getElementById('comments-list'); if(!list) return; list.innerHTML = '<div style="color:gray; text-align:center;">Yükleniyor...</div>';
-            try {
-                const snap = await getDocs(collection(db, `gonderiler/${pId}/yorumlar`)); list.innerHTML = ''; 
-                if(snap.empty) { list.innerHTML = '<div style="color:gray; text-align:center;">İlk yorumu sen yap!</div>'; return;}
-                let comments = []; snap.forEach(d => comments.push({id: d.id, ...d.data()})); comments.sort((a,b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
-                let mainComments = comments.filter(c => !c.parentId); let replies = comments.filter(c => c.parentId);
-                mainComments.forEach(data => { 
-                    const avatar = window.globalUsersByName[data.username]?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100'; 
-                    const likedClass = (auth.currentUser && data.likedBy && data.likedBy.includes(auth.currentUser.displayName)) ? 'liked' : '';
-                    const isP = (window.globalUsersByName[data.username]?.isPremium || data.username.toLowerCase().includes('çağatay')) ? instaGoldTick : '';
-                    let replyHtml = ''; const myReplies = replies.filter(r => r.parentId === data.id);
-                    if(myReplies.length > 0) {
-                        replyHtml = '<div class="nested-comments-container">';
-                        myReplies.forEach(rData => {
-                            const rAvatar = window.globalUsersByName[rData.username]?.avatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100';
-                            const rLikedClass = (auth.currentUser && rData.likedBy && rData.likedBy.includes(auth.currentUser.displayName)) ? 'liked' : '';
-                            replyHtml += `<div class="comment-item"><div class="comment-avatar" style="background-image:url('${rAvatar.replace(/'/g, "\\'")}'); width:28px; height:28px;"></div><div class="comment-content"><div class="comment-text-box"><div class="comment-text"><strong style="color:var(--primary-gold);">${rData.username}</strong> <span style="color:#3498db;">@${data.username}</span> ${rData.text}</div><button class="comment-like-btn ${rLikedClass}" onclick="window.toggleCommentLikeDB(this, '${rData.id}')"><span class="material-symbols-outlined">favorite</span>${rData.likesCount || ''}</button></div></div></div>`;
-                        });
-                        replyHtml += '</div>';
-                    }
-                    list.insertAdjacentHTML('beforeend', `<div style="display:flex; flex-direction:column; width:100%;"><div class="comment-item"><div class="comment-avatar" style="background-image:url('${avatar.replace(/'/g, "\\'")}');"></div><div class="comment-content"><div class="comment-text-box"><div class="comment-text"><strong style="color:var(--primary-gold);">${data.username}${isP}</strong> ${data.text}</div><button class="comment-like-btn ${likedClass}" onclick="window.toggleCommentLikeDB(this, '${data.id}')"><span class="material-symbols-outlined">favorite</span>${data.likesCount || ''}</button></div><div class="comment-actions"><span>${window.timeAgo(data.createdAt?.seconds ? data.createdAt.seconds * 1000 : Date.now())}</span><button class="comment-action-btn" onclick="window.startCommentReply('${data.id}', '${data.username}')">Yanıtla</button></div></div></div>${replyHtml}</div>`); 
-                });
-            } catch(e) {}
-        }
-        window.startCommentReply = function(commentId, username) { window.activeCommentReplyId = commentId; window.activeCommentReplyName = username; document.getElementById('replying-indicator-box').classList.add('active'); document.getElementById('replying-to-text').innerText = `@${username} yanıtlanıyor...`; document.getElementById('new-comment-input').focus(); }
-        window.cancelCommentReply = function() { window.activeCommentReplyId = null; window.activeCommentReplyName = null; document.getElementById('replying-indicator-box').classList.remove('active'); document.getElementById('new-comment-input').value = ""; }
-        window.submitComment = async function() { 
-            const user = auth.currentUser; if(!user || !window.activeInteractPostId) return; 
-            const text = document.getElementById('new-comment-input').value.trim(); if(!text) return; 
-            const commentData = { username: user.displayName, text: text, createdAt: new Date(), likesCount: 0, likedBy: [] };
-            if(window.activeCommentReplyId) { commentData.parentId = window.activeCommentReplyId; }
-            try { await addDoc(collection(db, `gonderiler/${window.activeInteractPostId}/yorumlar`), commentData); window.cancelCommentReply(); window.openCommentsDB(window.activeInteractPostId); const targetUser = window.activeCommentReplyName ? window.activeCommentReplyName : window.activeInteractOwner; if(targetUser && targetUser !== user.displayName) { const actionTxt = window.activeCommentReplyName ? `yorumuna yanıt verdi: ${text}` : `gönderine yorum yaptı: ${text}`; await addDoc(collection(db, "bildirimler"), { to: targetUser, from: user.displayName, text: actionTxt, createdAt: new Date() }); } } catch(e) { alert("Hata: " + e.message); }
-        }
-        window.toggleCommentLikeDB = async function(btnElement, commentId) { const user = auth.currentUser; if(!user || !window.activeInteractPostId || !commentId) return; const isLiked = btnElement.classList.contains('liked'); const commentRef = doc(db, `gonderiler/${window.activeInteractPostId}/yorumlar/${commentId}`); try { const snap = await getDoc(commentRef); if(!snap.exists()) return; let currentLikes = snap.data().likesCount || 0; if(isLiked) { btnElement.classList.remove('liked'); btnElement.innerHTML = `<span class="material-symbols-outlined">favorite</span>${currentLikes - 1 || ''}`; await updateDoc(commentRef, { likedBy: arrayRemove(user.displayName), likesCount: currentLikes - 1 }); } else { btnElement.classList.add('liked'); btnElement.innerHTML = `<span class="material-symbols-outlined">favorite</span>${currentLikes + 1}`; await updateDoc(commentRef, { likedBy: arrayUnion(user.displayName), likesCount: currentLikes + 1 }); } } catch(e){} }
-
-        window.listenToDMs = function() { 
-            const user = auth.currentUser; if(!user) return; const dmListContainer = document.getElementById('dm-list-container'); if(!dmListContainer) return;
-            onSnapshot(query(collection(db, "eslesmeler"), where("users", "array-contains", user.uid)), (snapshot) => { 
-                dmListContainer.innerHTML = ''; if(snapshot.empty) { dmListContainer.innerHTML = '<div style="text-align:center; padding:40px; color:gray;">Henüz eşleşmen yok.</div>'; return; } 
-                let matches = []; snapshot.forEach(d => matches.push({ id: d.id, ...d.data() })); matches.sort((a,b) => { const timeA = a.updatedAt?.seconds || 0; const timeB = b.updatedAt?.seconds || 0; return timeB - timeA; }); 
-                matches.forEach(match => { 
-                    const theirIndex = match.users.indexOf(user.uid) === 0 ? 1 : 0; const theirUid = match.users[theirIndex]; const theirName = match.userNames[theirIndex]; const theirImg = window.globalUsersById[theirUid]?.avatar || "https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100"; 
-                    let safeLastMsg = match.lastMessage || ""; if(safeLastMsg.startsWith("[PAYLAŞIM]")) safeLastMsg = "🖼️ Bir gönderi paylaştı."; if(safeLastMsg.startsWith("[SES]")) safeLastMsg = "🎤 Sesli mesaj"; 
-                    const typingInfo = match.typing || {}; if(typingInfo[theirUid] > Date.now() - 3000) safeLastMsg = "<span style='color:#00d2ff;'>Yazıyor...</span>"; 
-                    let onlineHtml = ''; const isRecentlyActive = (match.updatedAt?.seconds * 1000) > (Date.now() - 3600000); if (isRecentlyActive || typingInfo[theirUid] > Date.now() - 300000) { onlineHtml = '<div class="online-dot"></div>'; }
-                    dmListContainer.insertAdjacentHTML('beforeend', `<div class="list-item" onclick="window.openChatRoom('${match.id}', '${theirName.replace(/'/g, "\\'")}', '${theirImg}', '${theirUid}')"><div class="list-avatar" style="background-image: url('${theirImg.replace(/'/g, "\\'")}');">${onlineHtml}</div><div class="list-text"><strong style="font-size:15px; color:white;">${theirName}</strong><br><span style="color:gray; font-size:13px;">${safeLastMsg}</span></div></div>`); 
-                }); 
-            }); 
-        }
-
-        window.openChatRoom = function(chatId, partnerName, partnerImg, partnerUid) { 
-            closeModal('messagesModal'); window.activeChatId = chatId; window.isChannelMode = false; window.activeChatPartnerName = partnerName; 
-            document.getElementById('chat-header-name').innerText = partnerName; document.getElementById('chat-header-avatar').style.backgroundImage = `url('${partnerImg.replace(/'/g, "\\'")}')`; 
-            document.getElementById('chat-header-online-dot').style.display = 'block'; document.getElementById('chat-header-channel-badge').style.display = 'none';
-            document.getElementById('chat-input-container').style.display = 'flex'; document.getElementById('channel-readonly-container').style.display = 'none'; document.getElementById('channel-join-container').style.display = 'none';
-            openModal('chatRoomModal'); const chatArea = document.getElementById('chat-messages'); chatArea.innerHTML = '<div style="color:gray; text-align:center; margin-top:20px;">Mesajlar yükleniyor...</div>'; 
-            if(window.chatDocUnsubscribe) { window.chatDocUnsubscribe(); window.chatDocUnsubscribe = null; } if(messagesUnsubscribe) messagesUnsubscribe(); 
-            try { 
-                window.chatDocUnsubscribe = onSnapshot(doc(db, "eslesmeler", chatId), (docSnap) => { if(docSnap.exists()) { const typingInfo = docSnap.data().typing || {}; let isThemTyping = false; const myUid = auth.currentUser ? auth.currentUser.uid : null; for(let key in typingInfo) { if(key !== myUid && typingInfo[key] > Date.now() - 3000) isThemTyping = true; } const existingTyping = document.getElementById('typing-indicator'); if(isThemTyping && !existingTyping) { chatArea.insertAdjacentHTML('beforeend', `<div id="typing-indicator" class="chat-msg theirs"><div class="chat-bubble typing-indicator-box"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div></div>`); chatArea.scrollTop = chatArea.scrollHeight; } else if(!isThemTyping && existingTyping) { existingTyping.remove(); } } }); 
-                messagesUnsubscribe = onSnapshot(collection(db, `eslesmeler/${chatId}/mesajlar`), (snapshot) => { 
-                    const existingTyping = document.getElementById('typing-indicator'); if(existingTyping) existingTyping.remove(); chatArea.innerHTML = ''; let msgs = []; const myUid = auth.currentUser ? auth.currentUser.uid : null; if(!myUid) return; 
-                    snapshot.forEach(docSnap => { let m = docSnap.data(); m.id = docSnap.id; msgs.push(m); if(m.senderId !== myUid && !m.read) { updateDoc(doc(db, `eslesmeler/${chatId}/mesajlar/${docSnap.id}`), { read: true }).catch(e=>{}); } }); 
-                    msgs.sort((a,b) => (a.timestamp?.seconds || 0) - (b.timestamp?.seconds || 0)); 
-                    if(msgs.length === 0) return chatArea.innerHTML = '<div style="color:gray; text-align:center; margin-top:20px;">İlk mesajı sen gönder!</div>'; 
-                    msgs.forEach(msg => { 
-                        const isMine = msg.senderId === myUid; let timeStr = ""; try { if(msg.timestamp && msg.timestamp.toDate) timeStr = msg.timestamp.toDate().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}); } catch(e) {} 
-                        let displayMsg = msg.text || ""; if(displayMsg.startsWith("[PAYLAŞIM] ")) { const url = displayMsg.replace("[PAYLAŞIM] ", ""); if(window.isVideo(url)) displayMsg = `<video src="${url}" autoplay loop playsinline style="width:100%; border-radius:12px;"></video>`; else displayMsg = `<img src="${url}" style="width:100%; border-radius:12px;"/>`; } else if(displayMsg.startsWith("[SES] ")) { displayMsg = `<audio controls src="${displayMsg.replace('[SES] ', '')}" style="height:35px; width:200px; outline:none;"></audio>`; } 
-                        chatArea.insertAdjacentHTML('beforeend', `<div class="chat-msg ${isMine ? 'mine' : 'theirs'}"><div class="chat-bubble">${displayMsg}</div><div class="chat-time">${timeStr}</div></div>`); 
-                    }); chatArea.scrollTop = chatArea.scrollHeight; 
-                }); 
-            } catch(err) {} 
-        }
-
-        document.getElementById('btn-submit-channel')?.addEventListener('click', async () => { const user = auth.currentUser; if(!user) return; const channelName = document.getElementById('channel-name-input').value.trim(); if(!channelName) return alert("Kanal adı girin."); document.getElementById('btn-submit-channel').innerText = "Oluşturuluyor..."; try { await addDoc(collection(db, "kanallar"), { name: channelName, ownerId: user.uid, ownerName: user.displayName, ownerAvatar: currentUserProfile?.avatar || "", subscribers: [user.uid], lastMessage: "Kanal oluşturuldu.", updatedAt: new Date() }); closeModal('createChannelModal'); document.getElementById('channel-name-input').value = ""; window.loadChannels(); } catch(e) { alert("Hata."); } finally { document.getElementById('btn-submit-channel').innerText = "Kanalı Oluştur"; } });
-        window.loadChannels = async function() { const container = document.getElementById('channel-list-container'); if(!container) return; const btnCreate = document.getElementById('btn-create-channel'); if(btnCreate) btnCreate.style.display = (currentUserProfile?.isPremium || auth.currentUser?.email === adminEmail) ? 'block' : 'none'; try { const snap = await getDocs(collection(db, "kanallar")); container.innerHTML = ''; if(snap.empty) return container.innerHTML = '<div style="text-align:center; padding:40px; color:gray;">Henüz yayın kanalı yok.</div>'; let channels = []; snap.forEach(d => channels.push({ id: d.id, ...d.data() })); channels.sort((a,b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0)); channels.forEach(ch => { const chAvatar = ch.ownerAvatar || 'https://images.unsplash.com/photo-1555353540-64fd1b19584d?w=100'; const isSubbed = ch.subscribers.includes(auth.currentUser?.uid); container.insertAdjacentHTML('beforeend', `<div class="list-item channel-item" onclick="window.openChannelRoom('${ch.id}', '${ch.name.replace(/'/g, "\\'")}', '${chAvatar.replace(/'/g, "\\'")}', '${ch.ownerId}', ${isSubbed})"><div class="list-avatar" style="background-image: url('${chAvatar}');"></div><div class="list-text"><strong style="font-size:15px; color:white;">${ch.name}</strong><br><span style="color:gray; font-size:13px;">${ch.lastMessage || 'Yeni kanal!'}</span></div></div>`); }); } catch(e) {} }
-        window.openChannelRoom = function(channelId, channelName, channelImg, ownerId, isSubscribed) { closeModal('messagesModal'); window.activeChatId = channelId; window.isChannelMode = true; document.getElementById('chat-header-name').innerText = channelName; document.getElementById('chat-header-avatar').style.backgroundImage = `url('${channelImg}')`; document.getElementById('chat-header-channel-badge').style.display = 'inline-block'; document.getElementById('chat-header-online-dot').style.display = 'none'; const chatInputContainer = document.getElementById('chat-input-container'); const readonlyContainer = document.getElementById('channel-readonly-container'); const joinContainer = document.getElementById('channel-join-container'); const isOwner = auth.currentUser?.uid === ownerId; if(isOwner) { chatInputContainer.style.display = 'flex'; readonlyContainer.style.display = 'none'; joinContainer.style.display = 'none'; } else if (isSubscribed) { chatInputContainer.style.display = 'none'; readonlyContainer.style.display = 'block'; joinContainer.style.display = 'none'; } else { chatInputContainer.style.display = 'none'; readonlyContainer.style.display = 'none'; joinContainer.style.display = 'block'; } openModal('chatRoomModal'); const chatArea = document.getElementById('chat-messages'); chatArea.innerHTML = '<div style="color:gray; text-align:center; margin-top:20px;">Kanal mesajları yükleniyor...</div>'; if(messagesUnsubscribe) messagesUnsubscribe(); messagesUnsubscribe = onSnapshot(collection(db, `kanallar/${channelId}/mesajlar`), (snapshot) => { chatArea.innerHTML = ''; let msgs = []; snapshot.forEach(docSnap => msgs.push({id: docSnap.id, ...docSnap.data()})); msgs.sort((a,b) => (a.timestamp?.seconds || 0) - (b.timestamp?.seconds || 0)); if(msgs.length === 0) chatArea.innerHTML = '<div style="color:gray; text-align:center; margin-top:20px;">Kanala hoş geldin!</div>'; msgs.forEach(msg => { const isMine = msg.senderId === auth.currentUser?.uid; chatArea.insertAdjacentHTML('beforeend', `<div class="chat-msg ${isMine ? 'mine' : 'theirs'}"><div class="chat-bubble">${msg.text}</div></div>`); }); chatArea.scrollTop = chatArea.scrollHeight; }); }
-        window.joinChannelDB = async function() { if(!window.activeChatId || !auth.currentUser) return; try { await updateDoc(doc(db, "kanallar", window.activeChatId), { subscribers: arrayUnion(auth.currentUser.uid) }); document.getElementById('channel-join-container').style.display = 'none'; document.getElementById('channel-readonly-container').style.display = 'block'; alert("Kanala katıldın!"); } catch(e){} }
-        window.sendBase64Message = async function(base64Text, shortDesc) { if(!window.activeChatId || !auth.currentUser) return; try { const msgData = { senderId: auth.currentUser.uid, text: base64Text, timestamp: new Date(), read: false }; if(window.isChannelMode) { await addDoc(collection(db, `kanallar/${window.activeChatId}/mesajlar`), msgData); await updateDoc(doc(db, "kanallar", window.activeChatId), { lastMessage: shortDesc, updatedAt: new Date() }); } else { await addDoc(collection(db, `eslesmeler/${window.activeChatId}/mesajlar`), msgData); await updateDoc(doc(db, "eslesmeler", window.activeChatId), { lastMessage: shortDesc, updatedAt: new Date(), [`typing.${auth.currentUser.uid}`]: 0 }); if(window.activeChatPartnerName && window.activeChatPartnerName !== auth.currentUser.displayName) { await addDoc(collection(db, "bildirimler"), { to: window.activeChatPartnerName, from: auth.currentUser.displayName, text: `sana bir mesaj gönderdi: ${shortDesc.length > 20 ? shortDesc.substring(0,20)+'...' : shortDesc}`, createdAt: new Date() }); } } } catch(e) {} }
-        window.sendChatMessage = function() { const input = document.getElementById('chat-input'); if(!input) return; const text = input.value.trim(); if(!text) return; input.value = ""; window.sendBase64Message(text, text); }
-        let isTypingSync = false; window.onChatInput = function() { if(!window.activeChatId || !auth.currentUser || window.isChannelMode) return; const myUid = auth.currentUser.uid; if(!isTypingSync) { isTypingSync = true; updateDoc(doc(db, "eslesmeler", window.activeChatId), { [`typing.${myUid}`]: Date.now() }).catch(e=>{}); setTimeout(() => { isTypingSync = false; }, 1500); } }
-
-        document.getElementById('btn-submit-post')?.addEventListener('click', async () => { 
-            const user = auth.currentUser; if (!user) return; 
-            const fileInput = document.getElementById('add-image-file'); const files = fileInput.files; 
-            const caption = document.getElementById('add-caption').value; const musicUrl = document.getElementById('add-music-url') ? document.getElementById('add-music-url').value.trim() : "";
-            if (files.length === 0) return alert("Lütfen medya seçin!"); 
-            const btn = document.getElementById('btn-submit-post'); btn.innerText = "Yükleniyor..."; 
-            try { 
-                let uploadedUrls = []; for(let i = 0; i < files.length; i++) { uploadedUrls.push(await window.uploadMedia(files[i])); }
-                await addDoc(collection(db, "gonderiler"), { imageUrls: uploadedUrls, imageUrl: uploadedUrls[0], musicUrl: musicUrl, caption: caption, username: user.displayName, likesCount: 0, isArchived: false, createdAt: new Date() }); 
-                closeModal('addModal'); fileInput.value = ""; document.getElementById('add-caption').value = ""; if(document.getElementById('add-music-url')) document.getElementById('add-music-url').value = "";
-                await window.loadAllData(); if(window.renderExploreGrid) window.renderExploreGrid(); if(window.renderReels) window.renderReels(); 
-            } catch (err) { alert("Hata: " + err.message); } finally { btn.innerText = "Paylaş"; } 
-        });
-
-        // ================= KORUMALI BAŞLATMA (ÇÖKMEYİ ENGELLEYEN YAPI) =================
-        onAuthStateChanged(auth, async (user) => {
-            try {
-                if (user) { 
-                    closeModal('authModal'); 
-                    const safeName = user.displayName || "Kullanıcı";
-                    
-                    try { await setDoc(doc(db, "kullanicilar", user.uid), { displayName: safeName, email: user.email || "" }, { merge: true }); } catch(e) { console.warn("Veritabanı yazma izni uyarı:", e); }
-                    
-                    try {
-                        const snap = await getDoc(doc(db, "kullanicilar", user.uid));
-                        if(snap.exists()) {
-                            currentUserProfile = { uid: user.uid, following: [], followers: [], closeFriends: [], maxDistance: 50, ghostMode: false, birthdate: "", profileTheme: "normal", ...snap.data() };
-                        } else {
-                            currentUserProfile = { uid: user.uid, following: [], followers: [], closeFriends: [], maxDistance: 50, ghostMode: false, birthdate: "", profileTheme: "normal", displayName: safeName };
-                        }
-                    } catch(e) {
-                        console.warn("Veritabanı okuma izni uyarı:", e);
-                        currentUserProfile = { uid: user.uid, following: [], followers: [], closeFriends: [], maxDistance: 50, ghostMode: false, birthdate: "", profileTheme: "normal", displayName: safeName };
-                    }
-                    
-                    const mds = document.getElementById('max-distance-slider'); if(mds) mds.value = currentUserProfile.maxDistance;
-                    const dv = document.getElementById('dist-val'); if(dv) dv.innerText = currentUserProfile.maxDistance + " km";
-                    const gmt = document.getElementById('ghost-mode-toggle'); if(gmt) gmt.checked = currentUserProfile.ghostMode;
-                    let savedTheme = currentUserProfile.profileTheme || 'normal';
-                    if(savedTheme !== 'normal' && !currentUserProfile.isPremium && user.email !== adminEmail) savedTheme = 'normal';
-                    if(savedTheme !== 'normal') document.body.classList.add('theme-' + savedTheme);
-                    
-                    await window.loadAllData(); 
-                    if(document.getElementById('swipe-container')) window.loadProfilesForDeck();
-                    if(document.getElementById('dm-list-container')) window.listenToDMs();
-                    if(document.getElementById('stories-container')) window.loadStories();
-                    if(document.getElementById('channel-list-container')) window.loadChannels();
-
-                    let initNoti = true;
-                    onSnapshot(query(collection(db, "bildirimler"), where("to", "==", safeName)), (s) => { 
-                        if(!s.empty) { const nd = document.getElementById('noti-dot'); if(nd) nd.style.display = 'block'; }
-                        s.docChanges().forEach(change => { 
-                            if(change.type === 'added' && !initNoti) { 
-                                const notiData = change.doc.data();
-                                if(window.sendSystemPush) window.sendSystemPush("Swinder VIP 💖", notiData.from + " " + notiData.text); 
-                            } 
-                        });
-                        initNoti = false;
-                    });
-                } else { openModal('authModal'); }
-            } catch(e) { console.error("Baslatma hatasi:", e); } finally { hideSplash(); }
-        });
-
-        if ('serviceWorker' in navigator) { 
-            navigator.serviceWorker.register('sw.js').then((reg) => {
-                reg.onupdatefound = () => {
-                    const installingWorker = reg.installing;
-                    installingWorker.onstatechange = () => {
-                        if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                            if(!sessionStorage.getItem('sw_reloaded_v35')) {
-                                sessionStorage.setItem('sw_reloaded_v35', 'true');
-                                window.location.reload();
-                            }
-                        }
-                    };
-                };
-            }).catch(err => console.log("SW Hatası:", err)); 
-        }
-    </script>
+  <script type="module" src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  </script>
 </body>
 </html>

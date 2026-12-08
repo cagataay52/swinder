@@ -1,15 +1,19 @@
 {
-  "name": "Swinder VIP",
+  "name": "Swinder",
   "short_name": "Swinder",
-  "description": "Elit, gizli ve premium dijital sosyal kulüp.",
-  "start_url": "./index.html?v=2",
+  "description": "Kaydır, eşleş, paylaş: keşfet, Reels, profil ve mesajlar.",
+  "start_url": "./index.html#/home",
   "display": "standalone",
   "background_color": "#050505",
   "theme_color": "#050505",
   "orientation": "portrait-primary",
   "lang": "tr",
   "dir": "ltr",
-  "categories": ["lifestyle", "social", "dating"],
+  "categories": [
+    "lifestyle",
+    "social",
+    "dating"
+  ],
   "icons": [
     {
       "src": "icon-192x192.png",
@@ -41,7 +45,18 @@
       "name": "Mesajlar",
       "short_name": "DM Kutusu",
       "description": "Sohbetlerine hızlıca göz at.",
-      "url": "./index.html?action=messages",
+      "url": "./index.html#/messages",
+      "icons": [
+        {
+          "src": "icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Reels",
+      "short_name": "Reels",
+      "url": "./index.html#/reels",
       "icons": [
         {
           "src": "icon-192x192.png",

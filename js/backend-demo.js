@@ -1,0 +1,192 @@
+// In-browser demo backend (open the site with ?demo=1). Same interface as
+// backend-firebase.js; data lives in localStorage so nothing touches Firebase.
+const KEY = "swinder_demo_v1";
+const U = (id, w = 800) => `https://images.unsplash.com/${id}?w=${w}&q=70&auto=format&fit=crop`;
+const VID = [
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
+  "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+];
+
+function seed() {
+  const people = [
+    ["u1", "elif.yilmaz", "1999-04-12", "Kahve, kitap ve gün batımı ☕️📚", "photo-1494790108377-be9c29b29330", true, [41.04, 29.0]],
+    ["u2", "mert_kaya", "1996-08-03", "Dağcı 🏔️ | Fotoğrafçı", "photo-1500648767791-00dcc994a43e", false, [41.01, 28.97]],
+    ["u3", "zeynep.ar", "2000-01-22", "Dans etmeden duramam 💃", "photo-1534528741775-53994a69daeb", true, [41.08, 29.02]],
+    ["u4", "can.demir", "1995-11-30", "Yazılımcı, gitarist 🎸", "photo-1506794778202-cad84cf45f1d", false, [40.99, 29.03]],
+    ["u5", "selin_ozt", "1998-06-15", "Seyahat tutkunu ✈️ 32 ülke", "photo-1517841905240-472988babdf9", false, [41.05, 28.99]],
+    ["u6", "burak.sen", "1997-02-09", "Basketbol & sushi 🏀🍣", "photo-1507003211169-0a1dd7228f2d", false, [41.0, 29.1]],
+    ["u7", "deniz.k", "2001-09-01", "Sanat, müzik, deniz 🌊", "photo-1524504388940-b1c1722653e1", true, [41.1, 29.05]],
+    ["u8", "aylin.cel", "1999-12-24", "Yoga eğitmeni 🧘‍♀️", "photo-1529626455594-4ff0802cfb7e", false, [41.02, 28.95]],
+  ];
+  const users = {};
+  people.forEach(([uid, name, bd, bio, img, prem, [lat, lng]], i) => {
+    users[uid] = {
+      uid, displayName: name, birthdate: bd, bio, avatar: U(img, 600), isPremium: prem, lat, lng,
+      followers: people.filter((_, j) => j !== i && (i + j) % 3 === 0).map((p) => p[0]),
+      following: people.filter((_, j) => j !== i && (i + j) % 2 === 0).map((p) => p[0]),
+      closeFriends: [],
+    };
+  });
+  const pics = [
+    "photo-1507525428034-b723cf961d3e", "photo-1501785888041-af3ef285b470", "photo-1470770841072-f978cf4d019e",
+    "photo-1519681393784-d120267933ba", "photo-1504674900247-0877df9cc836", "photo-1493246507139-91e8fad9978e",
+    "photo-1500530855697-b586d89ba3ee", "photo-1469474968028-56623f02e42e", "photo-1441974231531-c6227db76b6e",
+    "photo-1517248135467-4c7edcad34c4", "photo-1476514525535-07fb3b4ae5f1", "photo-1490750967868-88aa4486c946",
+    "photo-1482049016688-2d3e1b311543", "photo-1506905925346-21bda4d32df4", "photo-1518791841217-8f162f1e1131",
+  ];
+  const caps = ["Bugün harikaydı ✨", "Hafta sonu kaçamağı 🌿", "Manzaraya bak 😍", "Yeni favori mekan", "Pazar modu", "Anı biriktir, eşya değil", "Güneş, deniz, huzur"];
+  const posts = [];
+  let t = Date.now();
+  pics.forEach((p, i) => {
+    const owner = people[i % people.length];
+    t -= 3600 * 1000 * (3 + i * 2);
+    const urls = i % 4 === 0 ? [U(p), U(pics[(i + 3) % pics.length])] : [U(p)];
+    posts.push({ id: "p" + i, username: owner[1], uid: owner[0], imageUrls: urls, caption: caps[i % caps.length], likedBy: people.slice(0, i % 5).map((x) => x[1]), likesCount: i % 5 + 3 * i, isArchived: false, createdAt: t });
+  });
+  VID.forEach((v, i) => {
+    const owner = people[(i * 3 + 1) % people.length];
+    posts.push({ id: "v" + i, username: owner[1], uid: owner[0], imageUrls: [v], caption: ["Akşam sürüşü 🚗", "Yolculuk başlasın 🎬", "Kaçış planı 🌄"][i], likedBy: [], likesCount: 40 + i * 17, isArchived: false, createdAt: Date.now() - (i + 1) * 5400 * 1000 });
+  });
+  posts.sort((a, b) => b.createdAt - a.createdAt);
+  const stories = [
+    { id: "s1", uid: "u1", username: "elif.yilmaz", imageUrl: U("photo-1506905925346-21bda4d32df4"), createdAt: Date.now() - 3600e3 },
+    { id: "s2", uid: "u1", username: "elif.yilmaz", imageUrl: U("photo-1470770841072-f978cf4d019e"), createdAt: Date.now() - 1800e3 },
+    { id: "s3", uid: "u3", username: "zeynep.ar", imageUrl: U("photo-1493246507139-91e8fad9978e"), createdAt: Date.now() - 7200e3 },
+    { id: "s4", uid: "u5", username: "selin_ozt", imageUrl: U("photo-1476514525535-07fb3b4ae5f1"), createdAt: Date.now() - 600e3 },
+    { id: "s5", uid: "u4", username: "can.demir", imageUrl: U("photo-1501785888041-af3ef285b470"), createdAt: Date.now() - 9600e3 },
+  ];
+  // u1, u3, u7 already liked "me": swiping right on them makes a match.
+  const swipes = ["u1", "u3", "u7"].map((id) => ({ swiperId: id, swipedId: "me", action: "right" }));
+  const chats = [{ id: "c1", users: ["me", "u2"], userNames: ["sen", "mert_kaya"], isMatch: false, lastMessage: "Hafta sonu kamp var, gelir misin?", lastSenderId: "u2", seenBy: ["u2"], updatedAt: Date.now() - 1200e3, typing: {} }];
+  const messages = { c1: [
+    { id: "m1", senderId: "me", text: "Selam! Fotoğrafların çok iyi 📸", timestamp: Date.now() - 3000e3 },
+    { id: "m2", senderId: "u2", text: "Çok teşekkürler 🙏", timestamp: Date.now() - 2400e3 },
+    { id: "m3", senderId: "u2", text: "Hafta sonu kamp var, gelir misin?", timestamp: Date.now() - 1200e3 },
+  ] };
+  const notes = [
+    { id: "n1", uid: "u3", username: "zeynep.ar", text: "Konsere kim geliyor? 🎶", createdAt: Date.now() - 3600e3 },
+    { id: "n2", uid: "u6", username: "burak.sen", text: "Maç akşamı 🏀", createdAt: Date.now() - 7200e3 },
+  ];
+  const notifications = [
+    { id: "x1", to: null, from: "elif.yilmaz", text: "seni takip etmeye başladı.", createdAt: Date.now() - 5000e3 },
+    { id: "x2", to: null, from: "can.demir", text: "gönderini beğendi.", createdAt: Date.now() - 9000e3 },
+  ];
+  return { users, posts, stories, swipes, chats, messages, notes, notifications, comments: {}, me: null };
+}
+
+let S = JSON.parse(localStorage.getItem(KEY) || "null") || seed();
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const subs = new Set();
+const emit = () => { save(); subs.forEach((f) => f()); };
+const watch = (fn) => { subs.add(fn); fn(); return () => subs.delete(fn); };
+const wait = (x) => new Promise((r) => setTimeout(() => r(x), 120));
+const id = () => Math.random().toString(36).slice(2, 10);
+const meName = () => S.users.me?.displayName;
+let authCb = null;
+
+const REPLIES = ["Haha 😄", "Kesinlikle!", "Ne zaman buluşalım?", "Bunu sevdim 😍", "Gerçekten mi? 😮", "Bence de 🙌"];
+
+export const backend = {
+  name: "demo",
+  onAuth(cb) { authCb = cb; setTimeout(() => cb(S.me ? { uid: "me", displayName: meName() } : null), 50); return () => {}; },
+  async login(email) {
+    if (!S.users.me) return this.register(email.split("@")[0].replace(/[^\w.]/g, "") || "misafir", email);
+    S.me = "me"; emit(); authCb?.({ uid: "me", displayName: meName() });
+  },
+  async register(name, email, _pass, extra = {}) {
+    S.users.me = { uid: "me", displayName: name, email, bio: "", avatar: "", followers: ["u1", "u3"], following: ["u1", "u2", "u4"], closeFriends: [], lat: 41.03, lng: 29.0, isPremium: false, ...extra };
+    S.chats.forEach((c) => (c.userNames[0] = name));
+    S.notifications.forEach((n) => (n.to = name));
+    S.me = "me"; emit(); authCb?.({ uid: "me", displayName: name });
+  },
+  async logout() { S.me = null; emit(); authCb?.(null); },
+
+  async getUsers() { return wait(Object.values(S.users).map((u) => ({ ...u }))); },
+  async getUser(uid) { return wait(S.users[uid] ? { ...S.users[uid] } : null); },
+  async updateMe(f) {
+    const old = meName();
+    Object.assign(S.users.me, f);
+    if (f.displayName && f.displayName !== old) S.posts.forEach((p) => p.uid === "me" && (p.username = f.displayName));
+    emit();
+  },
+
+  async getPosts() { return wait(S.posts.map((p) => ({ ...p, likedBy: [...p.likedBy] }))); },
+  async createPost({ urls, caption, username }) {
+    const p = { id: id(), uid: "me", username, imageUrls: urls, caption, likedBy: [], likesCount: 0, isArchived: false, createdAt: Date.now() };
+    S.posts.unshift(p); emit(); return p.id;
+  },
+  async deletePost(pid) { S.posts = S.posts.filter((p) => p.id !== pid); emit(); },
+  async setArchived(pid, v) { const p = S.posts.find((x) => x.id === pid); if (p) p.isArchived = v; emit(); },
+  async setLike(pid, name, liked) {
+    const p = S.posts.find((x) => x.id === pid); if (!p) return;
+    p.likedBy = p.likedBy.filter((n) => n !== name); if (liked) p.likedBy.push(name);
+    p.likesCount = Math.max(0, p.likesCount + (liked ? 1 : -1)); emit();
+  },
+  async getComments(pid) { return wait([...(S.comments[pid] || [])]); },
+  async addComment(pid, username, text) { (S.comments[pid] ||= []).push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); },
+
+  async getStories() { const since = Date.now() - 864e5; return wait(S.stories.filter((s) => s.createdAt > since)); },
+  async addStory(url, username, isCloseFriends) { S.stories.push({ id: id(), uid: "me", username, imageUrl: url, isCloseFriends, createdAt: Date.now() }); emit(); },
+
+  async getSwipes() {
+    const swiped = new Map(); const likedMe = new Set();
+    S.swipes.forEach((s) => { if (s.swiperId === "me") swiped.set(s.swipedId, s.action); if (s.swipedId === "me" && s.action !== "left") likedMe.add(s.swiperId); });
+    return wait({ swiped, likedMe });
+  },
+  async swipe(target, action, myName, theirName) {
+    S.swipes = S.swipes.filter((s) => !(s.swiperId === "me" && s.swipedId === target));
+    S.swipes.push({ swiperId: "me", swipedId: target, action });
+    emit();
+    if (action === "left") return null;
+    if (!S.swipes.some((s) => s.swiperId === target && s.swipedId === "me" && s.action !== "left")) return null;
+    return this.getOrCreateChat(target, myName, theirName, true);
+  },
+  async undoSwipe(target) { S.swipes = S.swipes.filter((s) => !(s.swiperId === "me" && s.swipedId === target)); emit(); },
+
+  async setFollow(target, on) {
+    const me = S.users.me, t = S.users[target];
+    me.following = me.following.filter((x) => x !== target); t.followers = t.followers.filter((x) => x !== "me");
+    if (on) { me.following.push(target); t.followers.push("me"); }
+    emit();
+  },
+  async setCloseFriend(target, on) { const me = S.users.me; me.closeFriends = me.closeFriends.filter((x) => x !== target); if (on) me.closeFriends.push(target); emit(); },
+
+  watchChats(cb) { return watch(() => cb(S.chats.filter((c) => c.users.includes("me")).map((c) => ({ ...c })).sort((a, b) => b.updatedAt - a.updatedAt))); },
+  watchChat(cid, cb) { return watch(() => { const c = S.chats.find((x) => x.id === cid); if (c) cb({ ...c }); }); },
+  async getOrCreateChat(other, myName, otherName, isMatch = false) {
+    let c = S.chats.find((x) => x.users.includes("me") && x.users.includes(other));
+    if (c) { if (isMatch && !c.isMatch) { c.isMatch = true; c.lastMessage = "Yeni Eşleşme!"; c.updatedAt = Date.now(); emit(); } return c.id; }
+    c = { id: id(), users: ["me", other], userNames: [myName, otherName], isMatch, lastMessage: isMatch ? "Yeni Eşleşme!" : "", lastSenderId: "", seenBy: ["me"], updatedAt: Date.now(), typing: {} };
+    S.chats.push(c); S.messages[c.id] = []; emit(); return c.id;
+  },
+  watchMessages(cid, cb) { return watch(() => cb([...(S.messages[cid] || [])])); },
+  async sendMessage(cid, text, preview) {
+    const c = S.chats.find((x) => x.id === cid); if (!c) return;
+    (S.messages[cid] ||= []).push({ id: id(), senderId: "me", text, timestamp: Date.now() });
+    Object.assign(c, { lastMessage: preview, lastSenderId: "me", seenBy: ["me"], updatedAt: Date.now() });
+    emit();
+    const other = c.users.find((u) => u !== "me");
+    setTimeout(() => { c.seenBy = ["me", other]; c.typing = { [other]: Date.now() }; emit(); }, 900);
+    setTimeout(() => {
+      const r = REPLIES[Math.floor(Math.random() * REPLIES.length)];
+      S.messages[cid].push({ id: id(), senderId: other, text: r, timestamp: Date.now() });
+      Object.assign(c, { lastMessage: r, lastSenderId: other, seenBy: [other], updatedAt: Date.now(), typing: {} });
+      emit();
+    }, 2600);
+  },
+  async markSeen(cid) { const c = S.chats.find((x) => x.id === cid); if (c && !c.seenBy.includes("me")) { c.seenBy.push("me"); emit(); } },
+  async setTyping() {},
+
+  watchNotifications(name, cb) { return watch(() => cb(S.notifications.filter((n) => n.to === name).sort((a, b) => b.createdAt - a.createdAt))); },
+  async notify(to, from, text) { if (to && to !== from) { S.notifications.push({ id: id(), to, from, text, createdAt: Date.now() }); emit(); } },
+
+  async getNotes() { const since = Date.now() - 864e5; return wait(S.notes.filter((n) => n.createdAt > since).sort((a, b) => b.createdAt - a.createdAt)); },
+  async addNote(text, username) { S.notes.push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); },
+
+  async upload(file) {
+    // Data URLs keep demo uploads working offline (fine for small images).
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  },
+  reset() { localStorage.removeItem(KEY); location.reload(); },
+};
