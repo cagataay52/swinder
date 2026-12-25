@@ -5,7 +5,7 @@
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project swinder-rules-test \"node tests/rules.test.mjs\"",
     "test:push": "firebase emulators:exec --only firestore --project swinder-push-test \"node tests/push.test.mjs\"",
-    "deploy:rules": "firebase deploy --only firestore:rules,storage",
+    "deploy:rules": "firebase deploy --only firestore,storage",
     "deploy:push": "npm install --prefix functions && firebase deploy --only functions"
   },
   "devDependencies": {

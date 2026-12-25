@@ -1,6 +1,7 @@
 // In-browser demo backend (open the site with ?demo=1). Same interface as
 // backend-firebase.js; data lives in localStorage so nothing touches Firebase.
-const KEY = "swinder_demo_v3";
+import { nameKey, postIndex, fold } from "./text.js";
+const KEY = "swinder_demo_v4";
 const U = (id, w = 800) => `https://images.unsplash.com/${id}?w=${w}&q=70&auto=format&fit=crop`;
 const VID = [
   "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
@@ -46,21 +47,21 @@ function seed() {
     "photo-1517248135467-4c7edcad34c4", "photo-1476514525535-07fb3b4ae5f1", "photo-1490750967868-88aa4486c946",
     "photo-1482049016688-2d3e1b311543", "photo-1506905925346-21bda4d32df4", "photo-1518791841217-8f162f1e1131",
   ];
-  const caps = ["Bugün harikaydı ✨", "Hafta sonu kaçamağı 🌿", "Manzaraya bak 😍", "Yeni favori mekan", "Pazar modu", "Anı biriktir, eşya değil", "Güneş, deniz, huzur"];
+  const caps = ["Bugün harikaydı ✨ #mutluluk", "Hafta sonu kaçamağı 🌿 #doğa #seyahat @mert_kaya ile", "Manzaraya bak 😍", "Yeni favori mekan", "Pazar modu", "Anı biriktir, eşya değil", "Güneş, deniz, huzur"];
   const posts = [];
   let t = Date.now();
   pics.forEach((p, i) => {
     const owner = people[i % people.length];
     t -= 3600 * 1000 * (3 + i * 2);
     const urls = i % 4 === 0 ? [U(p), U(pics[(i + 3) % pics.length])] : [U(p)];
-    posts.push({ id: "p" + i, username: owner[1], uid: owner[0], imageUrls: urls, caption: caps[i % caps.length], likedBy: people.slice(0, i % 5).map((x) => x[1]), likesCount: i % 5 + 3 * i, isArchived: false, createdAt: t,
+    posts.push({ id: "p" + i, username: owner[1], uid: owner[0], imageUrls: urls, caption: caps[i % caps.length], likedBy: people.slice(0, i % 5).map((x) => x[0]), likesCount: i % 5 + 3 * i, isArchived: false, createdAt: t,
       location: ["Kadıköy, İstanbul", "", "Kaş, Antalya", ""][i % 4], musicTitle: i % 3 === 0 ? "Gün Batımı - Demo Grup" : "" });
   });
   VID.forEach((v, i) => {
     const owner = people[(i * 3 + 1) % people.length];
     posts.push({ id: "v" + i, username: owner[1], uid: owner[0], imageUrls: [v], caption: ["Akşam sürüşü 🚗", "Yolculuk başlasın 🎬", "Kaçış planı 🌄"][i], likedBy: [], likesCount: 40 + i * 17, isArchived: false, createdAt: Date.now() - (i + 1) * 5400 * 1000 });
   });
-  posts.sort((a, b) => b.createdAt - a.createdAt);
+  posts.sort((a, b) => b.createdAt - a.createdAt).forEach((p) => Object.assign(p, postIndex(p)));
   const stories = [
     { id: "s1", uid: "u1", username: "elif.yilmaz", imageUrl: U("photo-1506905925346-21bda4d32df4"), createdAt: Date.now() - 3600e3 },
     { id: "s2", uid: "u1", username: "elif.yilmaz", imageUrl: U("photo-1470770841072-f978cf4d019e"), createdAt: Date.now() - 1800e3 },
@@ -81,8 +82,8 @@ function seed() {
     { id: "n2", uid: "u6", username: "burak.sen", text: "Maç akşamı 🏀", createdAt: Date.now() - 7200e3 },
   ];
   const notifications = [
-    { id: "x1", to: null, from: "elif.yilmaz", text: "seni takip etmeye başladı.", createdAt: Date.now() - 5000e3 },
-    { id: "x2", to: null, from: "can.demir", text: "gönderini beğendi.", createdAt: Date.now() - 9000e3 },
+    { id: "x1", toUid: "me", fromUid: "u1", from: "elif.yilmaz", text: "seni takip etmeye başladı.", createdAt: Date.now() - 5000e3 },
+    { id: "x2", toUid: "me", fromUid: "u4", from: "can.demir", text: "gönderini beğendi.", createdAt: Date.now() - 9000e3 },
   ];
   return { users, posts, stories, swipes, chats, messages, notes, notifications, comments: {}, me: null };
 }
@@ -96,6 +97,9 @@ const subs = new Set();
 const emit = () => { save(); subs.forEach((f) => f()); };
 const watch = (fn) => { subs.add(fn); fn(); return () => subs.delete(fn); };
 const wait = (x) => new Promise((r) => setTimeout(() => r(x), 120));
+const copy = (p) => ({ ...p, likedBy: [...p.likedBy] });
+const newest = (list) => [...list].sort((a, b) => b.createdAt - a.createdAt).map(copy);
+const nameUsed = (name) => Object.values(S.users).some((u) => u.uid !== "me" && nameKey(u.displayName) === nameKey(name));
 const id = () => Math.random().toString(36).slice(2, 10);
 const meName = () => S.users.me?.displayName;
 let authCb = null;
@@ -110,36 +114,55 @@ export const backend = {
     S.me = "me"; emit(); authCb?.({ uid: "me", displayName: meName(), isAdmin: true });
   },
   async register(name, email, _pass, extra = {}) {
+    if (nameUsed(name)) throw new Error("Bu kullanıcı adı alınmış.");
     S.users.me = { uid: "me", displayName: name, email, bio: "", avatar: "", followers: ["u1", "u3"], following: ["u1", "u2", "u4"], closeFriends: [], blocked: [], interests: ["✈️ Seyahat", "🎵 Müzik", "☕ Kahve"], lat: 41.03, lng: 29.0, isPremium: false, ...extra };
     S.chats.forEach((c) => (c.userNames[0] = name));
-    S.notifications.forEach((n) => (n.to = name));
     S.me = "me"; emit(); authCb?.({ uid: "me", displayName: name, isAdmin: true });
+  },
+  async resetPassword() { throw new Error("Demo modunda e-posta gönderilmez."); },
+  async deleteAccount() {
+    S.posts = S.posts.filter((p) => p.uid !== "me"); S.stories = S.stories.filter((x) => x.uid !== "me"); S.notes = S.notes.filter((x) => x.uid !== "me");
+    S.posts.forEach((p) => { if (p.likedBy.includes("me")) { p.likedBy = p.likedBy.filter((x) => x !== "me"); p.likesCount--; } });
+    Object.keys(S.comments).forEach((k) => (S.comments[k] = S.comments[k].filter((c) => c.uid !== "me")));
+    S.chats = []; S.messages = {}; S.saved = []; S.notifications = []; S.swipes = S.swipes.filter((x) => x.swiperId !== "me");
+    delete S.users.me; S.me = null; emit(); authCb?.(null);
   },
   async logout() { S.me = null; emit(); authCb?.(null); },
 
-  async getUsers() { return wait(Object.values(S.users).map((u) => ({ ...u }))); },
   async getUser(uid) { return wait(S.users[uid] ? { ...S.users[uid] } : null); },
-  async updateMe(f) {
-    const old = meName();
-    Object.assign(S.users.me, f);
-    if (f.displayName && f.displayName !== old) S.posts.forEach((p) => p.uid === "me" && (p.username = f.displayName));
-    emit();
+  async findUser(name) { const u = Object.values(S.users).find((x) => nameKey(x.displayName) === nameKey(name)); return wait(u ? { ...u } : null); },
+  async searchUsers(q, interest) {
+    return wait(Object.values(S.users).filter((u) => (q && nameKey(u.displayName).startsWith(nameKey(q))) || (interest && (u.interests || []).includes(interest))).map((u) => ({ ...u })));
   },
+  async discoverUsers(cur, size = 5) {
+    const at = cur || 0, all = Object.values(S.users);
+    return wait({ users: all.slice(at, at + size).map((u) => ({ ...u })), cur: at + size, done: at + size >= all.length });
+  },
+  async updateMe(f, oldName) {
+    if (f.displayName && f.displayName !== oldName && nameUsed(f.displayName)) throw new Error("Bu kullanıcı adı alınmış.");
+    Object.assign(S.users.me, f); emit();
+  },
+  async adoptMine() { return "ok"; },
+  async migrateAll() { return wait({ names: 0, posts: 0, comments: 0, renamed: [] }); },
 
-  async getPosts() { return wait(S.posts.map((p) => ({ ...p, likedBy: [...p.likedBy] }))); },
+  async getFeed(after = 0, size = 9) { const all = newest(S.posts); return wait({ posts: all.slice(after, after + size), after: after + size, done: after + size >= all.length }); },
+  async getPost(pid) { const p = S.posts.find((x) => x.id === pid); return wait(p ? copy(p) : null); },
+  async getPostsBy(u) { return wait(newest(S.posts.filter((p) => p.uid === u.uid))); },
+  async getLikedPosts() { return wait({ posts: newest(S.posts.filter((p) => p.likedBy.includes("me"))), done: true }); },
+  async searchPosts(field, word) { return wait(newest(S.posts.filter((p) => (p[field] || []).includes(fold(word))))); },
   async createPost({ urls, caption, username, location = "", musicTitle = "", musicUrl = "" }) {
-    const p = { id: id(), uid: "me", username, imageUrls: urls, caption, location, musicTitle, musicUrl, likedBy: [], likesCount: 0, isArchived: false, createdAt: Date.now() };
+    const p = { id: id(), uid: "me", username, imageUrls: urls, caption, location, musicTitle, musicUrl, ...postIndex({ caption, location, musicTitle }), likedBy: [], likesCount: 0, isArchived: false, createdAt: Date.now() };
     S.posts.unshift(p); emit(); return p.id;
   },
   async deletePost(pid) { S.posts = S.posts.filter((p) => p.id !== pid); emit(); },
   async setArchived(pid, v) { const p = S.posts.find((x) => x.id === pid); if (p) p.isArchived = v; emit(); },
-  async setLike(pid, name, liked) {
-    const p = S.posts.find((x) => x.id === pid); if (!p) return;
-    p.likedBy = p.likedBy.filter((n) => n !== name); if (liked) p.likedBy.push(name);
+  async setLike(pid, liked) {
+    const p = S.posts.find((x) => x.id === pid); if (!p || p.likedBy.includes("me") === liked) return;
+    p.likedBy = p.likedBy.filter((n) => n !== "me"); if (liked) p.likedBy.push("me");
     p.likesCount = Math.max(0, p.likesCount + (liked ? 1 : -1)); emit();
   },
   async getComments(pid) { return wait([...(S.comments[pid] || [])]); },
-  async addComment(pid, username, text) { (S.comments[pid] ||= []).push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); },
+  async addComment(pid, username, text) { (S.comments[pid] ||= []).push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); return S.comments[pid].at(-1).id; },
 
   async getStories() { const since = Date.now() - 864e5; return wait(S.stories.filter((s) => s.createdAt > since)); },
   async addStory(url, username, isCloseFriends) { S.stories.push({ id: id(), uid: "me", username, imageUrl: url, isCloseFriends, createdAt: Date.now(),
@@ -150,11 +173,8 @@ export const backend = {
   async getSaved() { return wait([...(S.saved || [])]); },
   async setSaved(pid, on) { S.saved = (S.saved || []).filter((x) => x !== pid); if (on) S.saved.push(pid); emit(); },
 
-  async getSwipes() {
-    const swiped = new Map(); const likedMe = new Set();
-    S.swipes.forEach((s) => { if (s.swiperId === "me") swiped.set(s.swipedId, s.action); if (s.swipedId === "me" && s.action !== "left") likedMe.add(s.swiperId); });
-    return wait({ swiped, likedMe });
-  },
+  async getMySwipes() { return wait(new Map(S.swipes.filter((x) => x.swiperId === "me").map((x) => [x.swipedId, x.action]))); },
+  async getLikedMe() { return wait(S.swipes.filter((x) => x.swipedId === "me" && x.action !== "left").map((x) => x.swiperId)); },
   async swipe(target, action, myName, theirName) {
     S.swipes = S.swipes.filter((s) => !(s.swiperId === "me" && s.swipedId === target));
     S.swipes.push({ swiperId: "me", swipedId: target, action });
@@ -181,7 +201,7 @@ export const backend = {
     c = { id: id(), users: ["me", other], userNames: [myName, otherName], isMatch, lastMessage: isMatch ? "Yeni Eşleşme!" : "", lastSenderId: "", seenBy: ["me"], updatedAt: Date.now(), typing: {} };
     S.chats.push(c); S.messages[c.id] = []; emit(); return c.id;
   },
-  watchMessages(cid, cb) { return watch(() => cb([...(S.messages[cid] || [])])); },
+  watchMessages(cid, count, cb) { return watch(() => cb((S.messages[cid] || []).slice(-count))); },
   async sendMessage(cid, text, preview, extra = {}) {
     const c = S.chats.find((x) => x.id === cid); if (!c) return;
     (S.messages[cid] ||= []).push({ id: id(), senderId: "me", text, timestamp: Date.now(), ...extra });
@@ -212,8 +232,8 @@ export const backend = {
   async markSeen(cid) { const c = S.chats.find((x) => x.id === cid); if (c && !c.seenBy.includes("me")) { c.seenBy.push("me"); emit(); } },
   async setTyping() {},
 
-  watchNotifications(name, cb) { return watch(() => cb(S.notifications.filter((n) => n.to === name).sort((a, b) => b.createdAt - a.createdAt))); },
-  async notify(n) { S.notifications = S.notifications.filter((x) => x.id !== n.id); S.notifications.push({ ...n, id: n.id || id(), createdAt: Date.now() }); emit(); },
+  watchNotifications(_name, cb) { return watch(() => cb(S.notifications.filter((n) => n.toUid === "me").sort((a, b) => b.createdAt - a.createdAt))); },
+  async notify(n) { S.notifications = S.notifications.filter((x) => x.id !== n.id); S.notifications.push({ fromUid: "me", ...n, id: n.id || id(), createdAt: Date.now() }); emit(); },
 
   async getNotes() { const since = Date.now() - 864e5; return wait(S.notes.filter((n) => n.createdAt > since).sort((a, b) => b.createdAt - a.createdAt)); },
   async addNote(text, username) { S.notes.push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); },
