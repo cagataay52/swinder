@@ -1,6 +1,6 @@
 // Swinder service worker: network-first for the app shell, so updates show up
 // immediately; the cache is only a fallback when offline.
-const CACHE_NAME = 'swinder-v32';
+const CACHE_NAME = 'swinder-v33';
 const SHELL = ['./', './index.html', './css/app.css', './js/app.js', './js/audio.js', './js/text.js', './js/backend-firebase.js', './js/backend-demo.js', './manifest.json', './icon-192x192.png'];
 
 self.addEventListener('install', (event) => {
