@@ -1,6 +1,6 @@
 // In-browser demo backend (open the site with ?demo=1). Same interface as
 // backend-firebase.js; data lives in localStorage so nothing touches Firebase.
-const KEY = "swinder_demo_v2";
+const KEY = "swinder_demo_v3";
 const U = (id, w = 800) => `https://images.unsplash.com/${id}?w=${w}&q=70&auto=format&fit=crop`;
 const VID = [
   "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
@@ -53,7 +53,8 @@ function seed() {
     const owner = people[i % people.length];
     t -= 3600 * 1000 * (3 + i * 2);
     const urls = i % 4 === 0 ? [U(p), U(pics[(i + 3) % pics.length])] : [U(p)];
-    posts.push({ id: "p" + i, username: owner[1], uid: owner[0], imageUrls: urls, caption: caps[i % caps.length], likedBy: people.slice(0, i % 5).map((x) => x[1]), likesCount: i % 5 + 3 * i, isArchived: false, createdAt: t });
+    posts.push({ id: "p" + i, username: owner[1], uid: owner[0], imageUrls: urls, caption: caps[i % caps.length], likedBy: people.slice(0, i % 5).map((x) => x[1]), likesCount: i % 5 + 3 * i, isArchived: false, createdAt: t,
+      location: ["Kadıköy, İstanbul", "", "Kaş, Antalya", ""][i % 4], musicTitle: i % 3 === 0 ? "Gün Batımı - Demo Grup" : "" });
   });
   VID.forEach((v, i) => {
     const owner = people[(i * 3 + 1) % people.length];
@@ -71,7 +72,7 @@ function seed() {
   const swipes = ["u1", "u3", "u7"].map((id) => ({ swiperId: id, swipedId: "me", action: "right" }));
   const chats = [{ id: "c1", users: ["me", "u2"], userNames: ["sen", "mert_kaya"], isMatch: false, lastMessage: "Hafta sonu kamp var, gelir misin?", lastSenderId: "u2", seenBy: ["u2"], updatedAt: Date.now() - 1200e3, typing: {} }];
   const messages = { c1: [
-    { id: "m1", senderId: "me", text: "Selam! Fotoğrafların çok iyi 📸", timestamp: Date.now() - 3000e3 },
+    { id: "m1", senderId: "me", text: "Selam! Fotoğrafların çok iyi 📸", reactions: { u2: "❤️" }, timestamp: Date.now() - 3000e3 },
     { id: "m2", senderId: "u2", text: "Çok teşekkürler 🙏", timestamp: Date.now() - 2400e3 },
     { id: "m3", senderId: "u2", text: "Hafta sonu kamp var, gelir misin?", timestamp: Date.now() - 1200e3 },
   ] };
@@ -126,8 +127,8 @@ export const backend = {
   },
 
   async getPosts() { return wait(S.posts.map((p) => ({ ...p, likedBy: [...p.likedBy] }))); },
-  async createPost({ urls, caption, username }) {
-    const p = { id: id(), uid: "me", username, imageUrls: urls, caption, likedBy: [], likesCount: 0, isArchived: false, createdAt: Date.now() };
+  async createPost({ urls, caption, username, location = "", musicTitle = "", musicUrl = "" }) {
+    const p = { id: id(), uid: "me", username, imageUrls: urls, caption, location, musicTitle, musicUrl, likedBy: [], likesCount: 0, isArchived: false, createdAt: Date.now() };
     S.posts.unshift(p); emit(); return p.id;
   },
   async deletePost(pid) { S.posts = S.posts.filter((p) => p.id !== pid); emit(); },
@@ -141,7 +142,13 @@ export const backend = {
   async addComment(pid, username, text) { (S.comments[pid] ||= []).push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); },
 
   async getStories() { const since = Date.now() - 864e5; return wait(S.stories.filter((s) => s.createdAt > since)); },
-  async addStory(url, username, isCloseFriends) { S.stories.push({ id: id(), uid: "me", username, imageUrl: url, isCloseFriends, createdAt: Date.now() }); emit(); },
+  async addStory(url, username, isCloseFriends) { S.stories.push({ id: id(), uid: "me", username, imageUrl: url, isCloseFriends, createdAt: Date.now(),
+    viewers: { u1: { uid: "u1", username: "elif.yilmaz", seenAt: Date.now(), reaction: "🔥" }, u4: { uid: "u4", username: "can.demir", seenAt: Date.now() } } }); emit(); },
+  async viewStory(sid, username) { const s = S.stories.find((x) => x.id === sid); if (s) { ((s.viewers ||= {}).me ||= { uid: "me", username }).seenAt = Date.now(); emit(); } },
+  async reactStory(sid, username, emoji) { const s = S.stories.find((x) => x.id === sid); if (s) { ((s.viewers ||= {}).me ||= { uid: "me", username, seenAt: Date.now() }).reaction = emoji; emit(); } },
+  async getStoryViewers(sid) { return wait(Object.values(S.stories.find((x) => x.id === sid)?.viewers || {})); },
+  async getSaved() { return wait([...(S.saved || [])]); },
+  async setSaved(pid, on) { S.saved = (S.saved || []).filter((x) => x !== pid); if (on) S.saved.push(pid); emit(); },
 
   async getSwipes() {
     const swiped = new Map(); const likedMe = new Set();
@@ -175,9 +182,10 @@ export const backend = {
     S.chats.push(c); S.messages[c.id] = []; emit(); return c.id;
   },
   watchMessages(cid, cb) { return watch(() => cb([...(S.messages[cid] || [])])); },
-  async sendMessage(cid, text, preview) {
+  async sendMessage(cid, text, preview, extra = {}) {
     const c = S.chats.find((x) => x.id === cid); if (!c) return;
-    (S.messages[cid] ||= []).push({ id: id(), senderId: "me", text, timestamp: Date.now() });
+    (S.messages[cid] ||= []).push({ id: id(), senderId: "me", text, timestamp: Date.now(), ...extra });
+    const mid = S.messages[cid].at(-1).id;
     Object.assign(c, { lastMessage: preview, lastSenderId: "me", seenBy: ["me"], updatedAt: Date.now() });
     emit();
     const other = c.users.find((u) => u !== "me");
@@ -188,12 +196,24 @@ export const backend = {
       Object.assign(c, { lastMessage: r, lastSenderId: other, seenBy: [other], updatedAt: Date.now(), typing: {} });
       emit();
     }, 2600);
+    return mid;
+  },
+  async reactMessage(cid, mid, emoji) {
+    const m = S.messages[cid].find((x) => x.id === mid); if (!m) return;
+    m.reactions = { ...m.reactions }; if (emoji) m.reactions.me = emoji; else delete m.reactions.me;
+    emit();
+  },
+  async deleteMessage(cid, mid, last) {
+    S.messages[cid] = S.messages[cid].filter((x) => x.id !== mid);
+    if (last) Object.assign(S.chats.find((x) => x.id === cid), last);
+    S.notifications = S.notifications.filter((x) => x.id !== mid);
+    emit();
   },
   async markSeen(cid) { const c = S.chats.find((x) => x.id === cid); if (c && !c.seenBy.includes("me")) { c.seenBy.push("me"); emit(); } },
   async setTyping() {},
 
   watchNotifications(name, cb) { return watch(() => cb(S.notifications.filter((n) => n.to === name).sort((a, b) => b.createdAt - a.createdAt))); },
-  async notify(to, from, text) { if (to && to !== from) { S.notifications.push({ id: id(), to, from, text, createdAt: Date.now() }); emit(); } },
+  async notify(n) { S.notifications = S.notifications.filter((x) => x.id !== n.id); S.notifications.push({ ...n, id: n.id || id(), createdAt: Date.now() }); emit(); },
 
   async getNotes() { const since = Date.now() - 864e5; return wait(S.notes.filter((n) => n.createdAt > since).sort((a, b) => b.createdAt - a.createdAt)); },
   async addNote(text, username) { S.notes.push({ id: id(), uid: "me", username, text, createdAt: Date.now() }); emit(); },

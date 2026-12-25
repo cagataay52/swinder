@@ -67,6 +67,14 @@ await no("comment as someone else", () => addDoc(collection(B, `gonderiler/${pid
 await ok("read comments", () => getDocs(collection(C, `gonderiler/${pid}/yorumlar`)));
 await ok("story", () => addDoc(collection(A, "hikayeler"), { uid: "alice", username: "alice", imageUrl: "u", isCloseFriends: false, createdAt: new Date() }));
 await no("story as someone else", () => addDoc(collection(A, "hikayeler"), { uid: "bob", imageUrl: "u" }));
+const story = (await getDocs(collection(A, "hikayeler"))).docs[0].id;
+await ok("bob is recorded as viewer", () => setDoc(doc(B, `hikayeler/${story}/gorenler/bob`), { uid: "bob", username: "bob", seenAt: new Date() }, { merge: true }));
+await ok("bob reacts", () => setDoc(doc(B, `hikayeler/${story}/gorenler/bob`), { uid: "bob", username: "bob", reaction: "🔥" }, { merge: true }));
+await ok("bob takes reaction back", () => setDoc(doc(B, `hikayeler/${story}/gorenler/bob`), { uid: "bob", username: "bob", reaction: deleteField() }, { merge: true }));
+await no("react with a long text", () => setDoc(doc(B, `hikayeler/${story}/gorenler/bob`), { uid: "bob", reaction: "x".repeat(50) }, { merge: true }));
+await no("record someone else as viewer", () => setDoc(doc(B, `hikayeler/${story}/gorenler/carol`), { uid: "carol", username: "carol" }));
+await ok("owner lists viewers", () => getDocs(collection(A, `hikayeler/${story}/gorenler`)));
+await no("viewer lists viewers", () => getDocs(collection(B, `hikayeler/${story}/gorenler`)));
 await ok("note", () => addDoc(collection(A, "notlar"), { uid: "alice", username: "alice", text: "selam", createdAt: new Date(), expiresAt: new Date(Date.now() + 864e5) }));
 await ok("read notes query", () => getDocs(query(collection(B, "notlar"), where("expiresAt", ">", new Date()))));
 await ok("owner deletes post", () => deleteDoc(doc(A, "gonderiler", pid)));
@@ -89,6 +97,17 @@ await no("carol reads alice-bob chat", () => getDoc(doc(C, "eslesmeler", chat)))
 await ok("bob sends message", () => addDoc(collection(B, `eslesmeler/${chat}/mesajlar`), { senderId: "bob", text: "selam", timestamp: new Date(), read: false }));
 await ok("bob updates chat summary", () => updateDoc(doc(B, "eslesmeler", chat), { lastMessage: "selam", lastSenderId: "bob", seenBy: ["bob"], updatedAt: new Date(), "typing.bob": 0 }));
 await ok("alice marks seen", () => updateDoc(doc(A, "eslesmeler", chat), { seenBy: arrayUnion("alice") }));
+let msg;
+await ok("bob sends voice message", async () => { msg = (await addDoc(collection(B, `eslesmeler/${chat}/mesajlar`), { senderId: "bob", text: "[SES] https://x/y.webm", dur: 4, timestamp: new Date(), read: false })).id; });
+await ok("alice reacts to it", () => updateDoc(doc(A, `eslesmeler/${chat}/mesajlar`, msg), { "reactions.alice": "❤️" }));
+await ok("bob reacts too", () => updateDoc(doc(B, `eslesmeler/${chat}/mesajlar`, msg), { "reactions.bob": "😂" }));
+await ok("alice removes her reaction", () => updateDoc(doc(A, `eslesmeler/${chat}/mesajlar`, msg), { "reactions.alice": deleteField() }));
+await no("alice reacts as bob", () => updateDoc(doc(A, `eslesmeler/${chat}/mesajlar`, msg), { "reactions.bob": "😢" }));
+await no("alice removes bob's reaction", () => updateDoc(doc(A, `eslesmeler/${chat}/mesajlar`, msg), { "reactions.bob": deleteField() }));
+await no("carol reacts", () => updateDoc(doc(C, `eslesmeler/${chat}/mesajlar`, msg), { "reactions.carol": "❤️" }));
+await no("alice rewrites bob's message", () => updateDoc(doc(A, `eslesmeler/${chat}/mesajlar`, msg), { text: "x" }));
+await no("alice unsends bob's message", () => deleteDoc(doc(A, `eslesmeler/${chat}/mesajlar`, msg)));
+await ok("bob unsends his message", () => deleteDoc(doc(B, `eslesmeler/${chat}/mesajlar`, msg)));
 await no("send message as other user", () => addDoc(collection(B, `eslesmeler/${chat}/mesajlar`), { senderId: "alice", text: "x" }));
 await no("carol posts into their chat", () => addDoc(collection(C, `eslesmeler/${chat}/mesajlar`), { senderId: "carol", text: "x" }));
 await no("carol reads their messages", () => getDocs(collection(C, `eslesmeler/${chat}/mesajlar`)));
@@ -97,6 +116,14 @@ await no("DM between two other people", () => addDoc(collection(C, "eslesmeler")
 
 console.log("notifications");
 await ok("notify bob", () => addDoc(collection(A, "bildirimler"), { to: "bob", from: "alice", text: "gönderini beğendi.", createdAt: new Date() }));
+const noti = { to: "bob", toUid: "bob", from: "alice", fromUid: "alice", text: "sana bir mesaj gönderdi: x", type: "message", link: "#/messages/x", createdAt: new Date() };
+await ok("notify with link and fixed id", () => setDoc(doc(A, "bildirimler/m1"), noti));
+await no("repeat of the same notification", () => setDoc(doc(A, "bildirimler/m1"), noti));
+await no("notification with someone else's uid", () => addDoc(collection(A, "bildirimler"), { ...noti, fromUid: "carol" }));
+await no("notification whose uid and name differ", () => addDoc(collection(A, "bildirimler"), { ...noti, toUid: "carol" }));
+await no("notification linking outside the app", () => addDoc(collection(A, "bildirimler"), { ...noti, link: "https://evil.example" }));
+await no("carol deletes it", () => deleteDoc(doc(C, "bildirimler/m1")));
+await ok("sender takes it back", () => deleteDoc(doc(A, "bildirimler/m1")));
 await no("spoof sender name", () => addDoc(collection(A, "bildirimler"), { to: "bob", from: "carol", text: "x" }));
 await ok("bob reads own notifications", () => getDocs(query(collection(B, "bildirimler"), where("to", "==", "bob"))));
 await no("alice reads bob's notifications", () => getDocs(query(collection(A, "bildirimler"), where("to", "==", "bob"))));
@@ -109,6 +136,8 @@ await ok("bob blocks alice (batch)", async () => {
   await b.commit();
 });
 await no("alice messages bob after block", () => addDoc(collection(A, `eslesmeler/${chat}/mesajlar`), { senderId: "alice", text: "?", timestamp: new Date() }));
+await no("alice pushes to bob after block", () => addDoc(collection(A, "bildirimler"), noti));
+await no("alice reacts in the chat after block", async () => updateDoc(doc(A, `eslesmeler/${chat}/mesajlar`, (await getDocs(collection(A, `eslesmeler/${chat}/mesajlar`))).docs[0].id), { "reactions.alice": "❤️" }));
 await no("alice re-follows bob after block", () => updateDoc(doc(A, "kullanicilar/bob"), { followers: arrayUnion("alice") }));
 await no("alice opens new DM with bob", () => addDoc(collection(A, "eslesmeler"), { users: ["alice", "bob"], isMatch: false }));
 await ok("bob unblocks", () => updateDoc(doc(B, "kullanicilar/bob"), { blocked: arrayRemove("alice") }));
@@ -117,6 +146,16 @@ await ok("report", () => addDoc(collection(A, "sikayetler"), { reporterId: "alic
 await no("report as someone else", () => addDoc(collection(A, "sikayetler"), { reporterId: "bob", targetId: "carol", reason: "Spam", status: "open" }));
 await no("user reads reports", () => getDocs(collection(A, "sikayetler")));
 await ok("admin reads reports", () => getDocs(collection(ADM, "sikayetler")));
+
+console.log("private data");
+await ok("save a post", () => setDoc(doc(A, "kaydedilenler/alice"), { posts: arrayUnion("p1") }, { merge: true }));
+await ok("read own saved posts", () => getDoc(doc(A, "kaydedilenler/alice")));
+await ok("read own saved posts before any exist", () => getDoc(doc(B, "kaydedilenler/bob")));
+await no("read someone else's saved posts", () => getDoc(doc(B, "kaydedilenler/alice")));
+await ok("register device", () => setDoc(doc(A, "bildirimTokenlari/alice/cihazlar/tok:1"), { createdAt: new Date() }));
+await no("register a device for someone else", () => setDoc(doc(B, "bildirimTokenlari/alice/cihazlar/tok2"), { createdAt: new Date() }));
+await no("read someone else's devices", () => getDocs(collection(B, "bildirimTokenlari/alice/cihazlar")));
+await ok("remove device on logout", () => deleteDoc(doc(A, "bildirimTokenlari/alice/cihazlar/tok:1")));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 await env.cleanup();
