@@ -21,6 +21,8 @@ const firebaseConfig = {
 };
 const CLOUD_NAME = "dv9c3ygco";
 const UPLOAD_PRESET = "ntc9cq4y";
+// Optional: Firebase Console > Cloud Messaging > Web Push certificates. Empty = Firebase's default key.
+const VAPID_KEY = "";
 export const ADMIN_EMAIL = "kcagatay239@gmail.com"; // same admin as the earlier pages; must match firestore.rules
 
 const app = initializeApp(firebaseConfig);
@@ -56,7 +58,7 @@ export const backend = {
       displayName: name, following: [], followers: [], closeFriends: [], blocked: [], isPremium: false, createdAt: now(), ...extra,
     }, { merge: true });
   },
-  logout() { return signOut(auth); },
+  async logout() { await this.unregisterPush(); return signOut(auth); },
 
   async getUsers() {
     const snap = await getDocs(collection(db, "kullanicilar"));
@@ -75,9 +77,9 @@ export const backend = {
     const snap = await getDocs(collection(db, "gonderiler"));
     return snap.docs.map(normPost).sort((a, b) => b.createdAt - a.createdAt);
   },
-  async createPost({ urls, caption, username }) {
+  async createPost({ urls, caption, username, location = "", musicTitle = "", musicUrl = "" }) {
     const ref = await addDoc(collection(db, "gonderiler"), {
-      imageUrls: urls, imageUrl: urls[0], caption, username, uid: uid(),
+      imageUrls: urls, imageUrl: urls[0], caption, username, uid: uid(), location, musicTitle, musicUrl,
       likesCount: 0, likedBy: [], isArchived: false, createdAt: now(),
     });
     return ref.id;
@@ -106,6 +108,27 @@ export const backend = {
   },
   async addStory(url, username, isCloseFriends) {
     await addDoc(collection(db, "hikayeler"), { imageUrl: url, username, uid: uid(), isCloseFriends, createdAt: now() });
+  },
+
+  // Who saw a story. Only the story's owner can list these; everyone writes just their own entry.
+  async viewStory(storyId, username) {
+    await setDoc(doc(db, `hikayeler/${storyId}/gorenler/${uid()}`), { uid: uid(), username, seenAt: now() }, { merge: true });
+  },
+  async reactStory(storyId, username, emoji) {
+    await setDoc(doc(db, `hikayeler/${storyId}/gorenler/${uid()}`), { uid: uid(), username, reaction: emoji || deleteField() }, { merge: true });
+  },
+  async getStoryViewers(storyId) {
+    const snap = await getDocs(collection(db, `hikayeler/${storyId}/gorenler`));
+    return snap.docs.map((d) => ({ ...d.data(), uid: d.id, seenAt: ms(d.data().seenAt) })).sort((a, b) => !!b.reaction - !!a.reaction || b.seenAt - a.seenAt);
+  },
+
+  // Saved posts live in their own private document, not in the profile everyone can read.
+  async getSaved() {
+    const d = await getDoc(doc(db, "kaydedilenler", uid()));
+    return d.exists() ? d.data().posts || [] : [];
+  },
+  async setSaved(postId, on) {
+    await setDoc(doc(db, "kaydedilenler", uid()), { posts: on ? arrayUnion(postId) : arrayRemove(postId) }, { merge: true });
   },
 
   async getSwipes() {
@@ -162,17 +185,28 @@ export const backend = {
   watchMessages(chatId, cb) {
     return onSnapshot(collection(db, `eslesmeler/${chatId}/mesajlar`), (snap) => {
       cb(snap.docs.map((d) => ({ id: d.id, ...d.data(), timestamp: ms(d.data().timestamp) })).sort((a, b) => a.timestamp - b.timestamp));
-    });
+    }, () => cb([]));
   },
   watchChat(chatId, cb) {
-    return onSnapshot(doc(db, "eslesmeler", chatId), (d) => d.exists() && cb({ id: d.id, seenBy: [], ...d.data() }));
+    return onSnapshot(doc(db, "eslesmeler", chatId), (d) => d.exists() && cb({ id: d.id, seenBy: [], ...d.data() }), () => {});
   },
-  async sendMessage(chatId, text, preview) {
+  async sendMessage(chatId, text, preview, extra = {}) {
     const me = uid();
-    await addDoc(collection(db, `eslesmeler/${chatId}/mesajlar`), { senderId: me, text, timestamp: now(), read: false });
+    const msg = await addDoc(collection(db, `eslesmeler/${chatId}/mesajlar`), { senderId: me, text, timestamp: now(), read: false, ...extra });
     await updateDoc(doc(db, "eslesmeler", chatId), {
       lastMessage: preview, lastSenderId: me, seenBy: [me], updatedAt: now(), [`typing.${me}`]: 0,
     });
+    return msg.id;
+  },
+  async reactMessage(chatId, msgId, emoji) {
+    await updateDoc(doc(db, `eslesmeler/${chatId}/mesajlar/${msgId}`), { [`reactions.${uid()}`]: emoji || deleteField() });
+  },
+  // Unsend: removes the message and the notification that quoted it. `last` replaces the
+  // chat summary when the removed message was the newest one.
+  async deleteMessage(chatId, msgId, last) {
+    await deleteDoc(doc(db, `eslesmeler/${chatId}/mesajlar/${msgId}`));
+    if (last) await updateDoc(doc(db, "eslesmeler", chatId), last);
+    await deleteDoc(doc(db, "bildirimler", msgId)).catch(() => {});
   },
   async markSeen(chatId) { await updateDoc(doc(db, "eslesmeler", chatId), { seenBy: arrayUnion(uid()) }).catch(() => {}); },
   async setTyping(chatId) { await updateDoc(doc(db, "eslesmeler", chatId), { [`typing.${uid()}`]: Date.now() }).catch(() => {}); },
@@ -182,9 +216,25 @@ export const backend = {
       cb(snap.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) })).sort((a, b) => b.createdAt - a.createdAt));
     }, () => cb([]));
   },
-  async notify(to, from, text) {
-    if (!to || to === from) return;
-    await addDoc(collection(db, "bildirimler"), { to, from, text, createdAt: now() }).catch(() => {});
+  // A fixed id makes repeats (like, unlike, like...) a no-op instead of a second notification.
+  async notify({ id, to, toUid, from, text, type, link }) {
+    const data = { to, toUid, from, fromUid: uid(), text: text.slice(0, 300), type, link, createdAt: now() };
+    await (id ? setDoc(doc(db, "bildirimler", id), data) : addDoc(collection(db, "bildirimler"), data)).catch(() => {});
+  },
+
+  // Push: this device's token is stored privately; functions/index.js sends to it.
+  pushToken: null,
+  async registerPush(registration) {
+    const { getMessaging, getToken, isSupported } = await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js");
+    if (!(await isSupported())) throw new Error("Bu tarayıcı bildirimleri desteklemiyor.");
+    const token = await getToken(getMessaging(app), { serviceWorkerRegistration: registration, vapidKey: VAPID_KEY || undefined });
+    await setDoc(doc(db, `bildirimTokenlari/${uid()}/cihazlar/${token}`), { createdAt: now() });
+    this.pushToken = token;
+  },
+  async unregisterPush() {
+    if (!this.pushToken) return;
+    await deleteDoc(doc(db, `bildirimTokenlari/${uid()}/cihazlar/${this.pushToken}`)).catch(() => {});
+    this.pushToken = null;
   },
 
   async getNotes() {

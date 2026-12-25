@@ -1,4 +1,6 @@
 // Swinder: Tinder-style home, Instagram-style explore / reels / profile / DMs.
+import { recorder, voice, music, fmtTime, MAX_SECONDS } from "./audio.js";
+
 const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo") || localStorage.getItem("swinder_demo") === "1";
 if (params.has("demo")) localStorage.setItem("swinder_demo", params.get("demo") === "0" ? "0" : "1");
@@ -15,7 +17,7 @@ try {
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const safeUrl = (u) => (typeof u === "string" && /^(https?:|data:image\/|data:video\/|blob:)/i.test(u) ? u : "");
+const safeUrl = (u) => (typeof u === "string" && /^(https?:|data:image\/|data:video\/|data:audio\/|blob:)/i.test(u) ? u : "");
 const bg = (u) => (safeUrl(u) ? `background-image:url('${esc(safeUrl(u)).replace(/\(|\)/g, (c) => encodeURIComponent(c))}')` : "");
 const isVideo = (u) => /\.(mp4|webm|ogg|mov)(\?|$)/i.test(u || "") || /\/video\/upload\//.test(u || "") || /^data:video\//.test(u || "");
 const thumb = (u) => (/res\.cloudinary\.com/.test(u) && isVideo(u) ? u.replace(/\.(mp4|webm|ogg|mov)(\?.*)?$/i, ".jpg") : u);
@@ -80,7 +82,8 @@ async function compressImage(file, maxSide = 1600, quality = 0.85) {
 }
 async function uploadFile(file, { maxSide = 1600 } = {}) {
   if (file.type.startsWith("video/") && file.size > 95 * 1024 * 1024) throw new Error("Video çok büyük (en fazla 95 MB).");
-  if (!file.type.startsWith("image/") && !file.type.startsWith("video/") && !/\.(heic|heif)$/i.test(file.name)) throw new Error("Sadece fotoğraf veya video yüklenebilir.");
+  if (file.type.startsWith("audio/") && file.size > 15 * 1024 * 1024) throw new Error("Ses dosyası çok büyük (en fazla 15 MB).");
+  if (!/^(image|video|audio)\//.test(file.type) && !/\.(heic|heif)$/i.test(file.name)) throw new Error("Bu dosya türü yüklenemez.");
   const f = await compressImage(file, maxSide);
   return api.upload(f);
 }
@@ -90,6 +93,7 @@ const S = {
   auth: null, me: null, users: {}, byName: {}, posts: [], stories: [], swiped: new Map(), likedMe: new Set(),
   chats: [], notifications: [], seenStories: new Set(JSON.parse(localStorage.getItem("swinder_seen_stories") || "[]")),
   deck: [], history: [], view: "home", profileUid: null, profileTab: "posts", chatId: null,
+  saved: new Set(), msgs: [], storyReactions: JSON.parse(localStorage.getItem("swinder_story_rx") || "{}"),
   notiSeenAt: +localStorage.getItem("swinder_noti_seen") || 0,
 };
 const userByName = (n) => S.byName[n] || null;
@@ -105,18 +109,22 @@ const commonInterests = (u) => (u.interests || []).filter((x) => (S.me.interests
 const chipsHtml = (u, limit = 99) => (u.interests || []).slice(0, limit).map((x) =>
   `<span class="chip${u.uid !== S.me.uid && (S.me.interests || []).includes(x) ? " on" : ""}">${esc(x)}</span>`).join("");
 const myName = () => S.me?.displayName || S.auth?.displayName || "";
+// Tell someone about something I did. `key` makes repeats of the same event a no-op.
+const tell = (u, type, text, link, key) => u?.uid && u.uid !== S.me.uid && !isHidden(u.uid)
+  && api.notify({ id: key, to: u.displayName, toUid: u.uid, from: myName(), text, type, link });
 const prefs = () => ({ ageMin: 18, ageMax: 60, showMe: "all", ...(S.me?.prefs || {}), maxDistance: S.me?.maxDistance ?? 100 });
 
 async function loadAll() {
-  const [users, posts, stories, sw] = await Promise.all([
+  const [users, posts, stories, sw, saved] = await Promise.all([
     api.getUsers().catch(() => []), api.getPosts().catch(() => []), api.getStories().catch(() => []),
     api.getSwipes().catch(() => ({ swiped: new Map(), likedMe: new Set() })),
+    api.getSaved().catch(() => []),
   ]);
   S.users = {}; S.byName = {};
   users.forEach((u) => { S.users[u.uid] = u; if (u.displayName) S.byName[u.displayName] = u; });
   S.me = S.users[S.auth.uid] || { uid: S.auth.uid, displayName: S.auth.displayName, followers: [], following: [], closeFriends: [] };
   S.users[S.me.uid] = S.me;
-  S.posts = posts; S.stories = stories; S.swiped = sw.swiped; S.likedMe = sw.likedMe;
+  S.posts = posts; S.stories = stories; S.swiped = sw.swiped; S.likedMe = sw.likedMe; S.saved = new Set(saved);
 }
 async function refreshUsers() {
   const users = await api.getUsers();
@@ -133,6 +141,13 @@ function parseHash() {
 function go(view, arg) { location.hash = "#/" + view + (arg ? "/" + encodeURIComponent(arg) : ""); }
 function route() {
   if (!S.me) return;
+  // Links from notifications and shares: #/post/<id>, #/story/<uid>, #/messages/<chatId>.
+  // Swap in the plain view so going back does not reopen them.
+  const deep = location.hash.match(/^#\/(post|story|messages)\/(.+)$/);
+  if (deep) {
+    const plain = { post: "explore", story: "home", messages: "messages" }[deep[1]];
+    history.replaceState(null, "", location.pathname + location.search + "#/" + plain);
+  }
   const { view, arg } = parseHash();
   S.view = view;
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
@@ -144,6 +159,12 @@ function route() {
   if (view === "messages") renderMessages();
   if (view === "profile") renderProfile(arg || S.me.uid);
   if (view !== "messages" && S.chatId) closeChat();
+  if (deep) {
+    const id = decodeURIComponent(deep[2]);
+    if (deep[1] === "post") { if (S.posts.some((p) => p.id === id)) openPost(id); else toast("Gönderi artık mevcut değil"); }
+    if (deep[1] === "story") { if (storyGroups().some((g) => g.user.uid === id)) openStories(id); else toast("Hikayenin süresi dolmuş"); }
+    if (deep[1] === "messages") openChat(id);
+  }
 }
 window.addEventListener("hashchange", route);
 
@@ -296,8 +317,8 @@ async function doSwipe(uid, dir) {
   S.swiped.set(uid, dir); S.history.push(uid);
   try {
     const chatId = await api.swipe(uid, dir, myName(), u.displayName);
-    if (dir === "super") api.notify(u.displayName, myName(), "sana süper beğeni gönderdi ⭐");
-    if (chatId) showMatch(u, chatId);
+    if (chatId) { showMatch(u, chatId); tell(u, "match", "ile eşleştin! 🔥", "#/messages/" + chatId, "match_" + chatId); }
+    else if (dir === "super") tell(u, "super", "sana süper beğeni gönderdi ⭐", "#/profile/" + S.me.uid, `super_${S.me.uid}_${uid}`);
   } catch (e) { console.error(e); toast("Kaydırma kaydedilemedi"); }
 }
 function swipeButton(dir) {
@@ -339,13 +360,17 @@ function showStory() {
   cancelAnimationFrame(SV.timer);
   const g = SV.groups[SV.g]; const s = g?.items[SV.i];
   if (!s) return closeStories();
+  const own = g.user.uid === S.me.uid;
+  if (!own && !S.seenStories.has(s.id)) api.viewStory(s.id, myName()).catch(() => {});
   S.seenStories.add(s.id);
   localStorage.setItem("swinder_seen_stories", JSON.stringify([...S.seenStories].slice(-500)));
   $("#sv-progress").innerHTML = g.items.map((_, k) => `<i><b style="width:${k < SV.i ? 100 : 0}%"></b></i>`).join("");
   $("#sv-avatar").setAttribute("style", bg(avatarOf(g.user)));
   $("#sv-name").innerHTML = esc(g.user.displayName) + (s.isCloseFriends ? ' <span style="color:#2ecc71;font-size:11px">● Yakın arkadaşlar</span>' : "");
   $("#sv-time").textContent = timeAgo(s.createdAt);
-  $("#sv-reply").classList.toggle("hidden", g.user.uid === S.me.uid);
+  $("#sv-reply").classList.toggle("hidden", own);
+  $("#sv-react").classList.toggle("hidden", own); $("#sv-views").classList.toggle("hidden", !own);
+  if (own) loadStoryViewers(s.id); else paintStoryReactions(s.id);
   const url = safeUrl(s.imageUrl);
   const media = $("#sv-media");
   if (isVideo(url)) {
@@ -356,8 +381,15 @@ function showStory() {
   } else { media.innerHTML = `<img src="${esc(url)}" alt="">`; SV.dur = 5000; }
   SV.start = performance.now();
   const bar = $$("#sv-progress b")[SV.i];
+  let last = SV.start;
   const tick = (t) => {
-    if ($("#sv-reply-input") === document.activeElement) { SV.start += 16; SV.timer = requestAnimationFrame(tick); return; }
+    // Hold the story while its viewer is typing a reply or looking at the viewers list.
+    const hold = $("#sv-reply-input") === document.activeElement || $("#sheet").classList.contains("open");
+    const v = $("#sv-media video");
+    if (v && hold !== v.paused && !v.ended) hold ? v.pause() : v.play().catch(() => {});
+    if (hold) SV.start += t - last;
+    last = t;
+    if (hold) { SV.timer = requestAnimationFrame(tick); return; }
     const p = Math.min(1, (t - SV.start) / SV.dur);
     bar.style.width = p * 100 + "%";
     if (p >= 1) return storyStep(1);
@@ -379,13 +411,47 @@ function closeStories() {
   if (S.view === "home") renderStories();
   if (S.view === "profile") renderProfile(S.profileUid);
 }
+const STORY_EMOJIS = ["❤️", "🔥", "😂", "😮", "😢", "👏"];
+const currentStory = () => SV.groups[SV.g]?.items[SV.i];
+function paintStoryReactions(id) {
+  $("#sv-react").innerHTML = STORY_EMOJIS.map((e) => `<button data-action="story-react" data-e="${e}" class="${S.storyReactions[id] === e ? "on" : ""}">${e}</button>`).join("");
+}
+async function reactToStory(emoji) {
+  const s = currentStory(), owner = SV.groups[SV.g].user; if (!s) return;
+  const next = S.storyReactions[s.id] === emoji ? null : emoji;
+  const prev = S.storyReactions[s.id];
+  const set = (v) => {
+    if (v) S.storyReactions[s.id] = v; else delete S.storyReactions[s.id];
+    localStorage.setItem("swinder_story_rx", JSON.stringify(Object.fromEntries(Object.entries(S.storyReactions).slice(-300))));
+    if (currentStory()?.id === s.id) paintStoryReactions(s.id);
+  };
+  set(next);
+  try {
+    await api.reactStory(s.id, myName(), next);
+    if (next) { toast(`${next} gönderildi`); tell(owner, "story", `hikayene ${next} tepkisi verdi`, "#/story/" + owner.uid, `storyrx_${s.id}_${S.me.uid}`); }
+  } catch (e) { console.error(e); set(prev); toast("Tepki gönderilemedi"); }
+}
+async function loadStoryViewers(id) {
+  const btn = $("#sv-views"); btn.innerHTML = '<span class="material-symbols-outlined">visibility</span>';
+  SV.viewers = [];
+  const list = await api.getStoryViewers(id).catch(() => null);
+  if (currentStory()?.id !== id) return;
+  SV.viewers = (list || []).filter((v) => !isHidden(v.uid));
+  const rx = [...new Set(SV.viewers.map((v) => v.reaction).filter(Boolean))].slice(0, 3).join("");
+  btn.innerHTML = `<span class="material-symbols-outlined">visibility</span>${list ? `${SV.viewers.length} görüntüleme ${esc(rx)}` : "Görüntüleyenler okunamadı"}`;
+}
+function openStoryViewers() {
+  openSheet(`${sheetHead("Hikayeni görenler")}
+    <div class="sheet-body" style="padding:4px 0">${SV.viewers.map((v) => userRow(S.users[v.uid] || { uid: v.uid, displayName: v.username }, `<span style="font-size:24px">${esc(v.reaction || "")}</span>`)).join("")
+      || '<div class="empty"><span class="material-symbols-outlined">visibility</span>Henüz kimse görmedi.</div>'}</div>`);
+}
 $("#sv-reply").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = $("#sv-reply-input"); const text = input.value.trim(); if (!text) return;
   const owner = SV.groups[SV.g].user; input.value = ""; input.blur();
   const cid = await api.getOrCreateChat(owner.uid, myName(), owner.displayName);
   await api.sendMessage(cid, `↪ Hikayene yanıt: ${text}`, `Hikayene yanıt: ${text}`);
-  api.notify(owner.displayName, myName(), `hikayene yanıt verdi: ${text}`);
+  tell(owner, "message", `hikayene yanıt verdi: ${text}`, "#/messages/" + cid);
   toast("Gönderildi");
 });
 
@@ -404,7 +470,7 @@ function renderExplore() {
   const body = $("#explore-body");
   if (q) {
     const users = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !isHidden(u.uid) && (u.displayName.toLowerCase().includes(q) || (u.interests || []).some((x) => x.toLowerCase().includes(q)) || u.displayName.toLowerCase().includes(q) || (u.bio || "").toLowerCase().includes(q)));
-    const posts = S.posts.filter((p) => !p.isArchived && !postHidden(p) && (p.caption || "").toLowerCase().includes(q));
+    const posts = S.posts.filter((p) => !p.isArchived && !postHidden(p) && [p.caption, p.location, p.musicTitle].some((x) => (x || "").toLowerCase().includes(q)));
     body.innerHTML = (users.length ? users.map(userRow).join("") : "") +
       (posts.length ? `<div class="section-title">Gönderiler</div><div class="grid">${posts.map(postTile).join("")}</div>` : "") +
       (!users.length && !posts.length ? `<div class="empty">Sonuç bulunamadı.</div>` : "");
@@ -416,6 +482,7 @@ function renderExplore() {
   const posts = S.posts.filter((p) => !p.isArchived && !postHidden(p) && p.uid !== S.me.uid && p.username !== myName())
     .map((p) => ({ p, score: p.likesCount + (isVideo(p.imageUrls[0]) ? 15 : 0) - (Date.now() - p.createdAt) / 36e5 / 6 }))
     .sort((a, b) => b.score - a.score).map((x) => x.p);
+  $("#explore-body").scrollTop = 0;
   body.innerHTML = (suggest.length ? `<div class="section-title">Senin için öneriler</div><div class="matches-strip">${suggest.map((u) =>
       `<div class="m" data-action="open-profile" data-uid="${esc(u.uid)}"><div class="avatar" style="${bg(avatarOf(u))};width:66px;height:66px;border-radius:50%;border:2px solid var(--border)"></div><span style="max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.displayName)}</span></div>`).join("")}</div>` : "") +
     (posts.length ? `<div class="grid explore-grid">${posts.map(postTile).join("")}</div>` : `<div class="empty"><span class="material-symbols-outlined">photo_library</span>Henüz keşfedilecek gönderi yok.</div>`);
@@ -446,6 +513,7 @@ function renderReels() {
         <button data-action="like" data-id="${esc(p.id)}" class="${liked ? "liked" : ""}"><span class="material-symbols-outlined">favorite</span><span class="n">${fmtCount(p.likesCount)}</span></button>
         <button data-action="comments" data-id="${esc(p.id)}"><span class="material-symbols-outlined">chat_bubble</span><span>Yorum</span></button>
         <button data-action="share" data-id="${esc(p.id)}"><span class="material-symbols-outlined">send</span><span>Gönder</span></button>
+        ${saveBtn(p.id)}
         <button data-action="post-menu" data-id="${esc(p.id)}"><span class="material-symbols-outlined">more_horiz</span></button>
       </div>
       <div class="bottom">
@@ -453,16 +521,23 @@ function renderReels() {
           <span data-action="open-profile" data-uid="${esc(u.uid || "")}">${esc(u.displayName)}${verified(u)}</span>
           ${u.uid && u.uid !== S.me.uid && !following ? `<button class="btn" data-action="follow" data-uid="${esc(u.uid)}">Takip et</button>` : ""}</div>
         ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ""}
+        ${tagsHtml(p, false)}
       </div></div>`;
   }).join("");
   reelObserver?.disconnect();
   reelObserver = new IntersectionObserver((entries) => entries.forEach((en) => {
-    const v = $("video", en.target); if (!v) return;
-    if (en.isIntersecting && S.view === "reels") { v.muted = reelsMuted; v.play().catch(() => {}); } else v.pause();
+    if (en.isIntersecting && S.view === "reels") playReel(en.target); else $("video", en.target)?.pause();
   }), { threshold: 0.6 });
   $$(".reel", box).forEach((r) => { reelObserver.observe(r); bindReelTaps(r); });
 }
 let reelsMuted = true;
+// A post's own music replaces the sound of its video.
+const reelMusic = (r) => safeUrl(S.posts.find((p) => p.id === r.dataset.id)?.musicUrl);
+function playReel(r) {
+  const v = $("video", r), url = reelMusic(r);
+  if (v) { v.muted = reelsMuted || !!url; v.play().catch(() => {}); }
+  if (url && !reelsMuted) music.play(url); else music.stop();
+}
 function bindReelTaps(r) {
   let last = 0, timer;
   r.addEventListener("click", (e) => {
@@ -471,8 +546,8 @@ function bindReelTaps(r) {
     if (now - last < 300) { clearTimeout(timer); likeReel(r); last = 0; return; }
     last = now;
     timer = setTimeout(() => {
-      const v = $("video", r); if (!v) return;
-      reelsMuted = !reelsMuted; $$("#reels video").forEach((x) => (x.muted = reelsMuted));
+      if (!$("video", r) && !reelMusic(r)) return;
+      reelsMuted = !reelsMuted; playReel(r);
       const m = $(".mute", r); $("span", m).textContent = reelsMuted ? "volume_off" : "volume_up";
       m.classList.add("show"); setTimeout(() => m.classList.remove("show"), 700);
     }, 300);
@@ -483,12 +558,11 @@ function likeReel(r) {
   const btn = $('[data-action="like"]', r);
   if (!btn.classList.contains("liked")) toggleLike(r.dataset.id);
 }
-function pauseReels() { $$("#reels video").forEach((v) => v.pause()); }
+function pauseReels() { $$("#reels video").forEach((v) => v.pause()); music.stop(); }
 function playVisibleReel() {
   const box = $("#reels"); const h = box.clientHeight || 1;
   const idx = Math.round(box.scrollTop / h);
-  const v = $$(".reel", box)[idx]?.querySelector("video");
-  if (v) { v.muted = reelsMuted; v.play().catch(() => {}); }
+  const r = $$(".reel", box)[idx]; if (r) playReel(r);
 }
 
 // ---------------------------------------------------------------- POSTS: like/comment/share/detail
@@ -505,8 +579,30 @@ async function toggleLike(id) {
   $$(`[data-likes="${CSS.escape(id)}"]`).forEach((el) => (el.textContent = `${p.likesCount} beğenme`));
   try {
     await api.setLike(id, myName(), liked);
-    if (liked) api.notify(postOwner(p).displayName, myName(), "gönderini beğendi.");
+    if (liked) tell(postOwner(p), "like", "gönderini beğendi.", "#/post/" + id, `like_${id}_${S.me.uid}`);
   } catch (e) { toast("Beğeni kaydedilemedi"); }
+}
+const saveBtn = (id) => `<button data-action="save" data-id="${esc(id)}" title="Kaydet"><span class="material-symbols-outlined ${S.saved.has(id) ? "filled" : ""}">bookmark</span></button>`;
+async function toggleSave(id) {
+  const on = !S.saved.has(id);
+  const set = (v) => {
+    if (v) S.saved.add(id); else S.saved.delete(id);
+    $$(`[data-action="save"][data-id="${CSS.escape(id)}"] .material-symbols-outlined`).forEach((i) => i.classList.toggle("filled", v));
+  };
+  set(on);
+  try { await api.setSaved(id, on); toast(on ? "Kaydedildi" : "Kaydedilenlerden çıkarıldı"); if (S.view === "profile" && S.profileTab === "saved") renderProfile(S.profileUid); }
+  catch (e) { console.error(e); set(!on); toast("Kaydedilemedi"); }
+}
+// Location and music line. Tapping a tag searches for it; the play button (only where the
+// post is open on its own) controls the music.
+function tagsHtml(p, player) {
+  const url = safeUrl(p.musicUrl);
+  if (!p.location && !p.musicTitle && !url) return "";
+  const title = p.musicTitle || "Orijinal ses";
+  return `<div class="tags">
+    ${p.location ? `<button data-action="search-tag" data-q="${esc(p.location)}"><span class="material-symbols-outlined">location_on</span>${esc(p.location)}</button>` : ""}
+    ${p.musicTitle || url ? `<button data-action="${player && url ? "music" : "search-tag"}" data-q="${esc(title)}" ${url ? `data-music="${esc(url)}"` : ""}><span class="material-symbols-outlined">music_note</span><span class="mu-t">${esc(title)}</span>${player && url ? '<span class="material-symbols-outlined mu-state">play_arrow</span>' : ""}</button>` : ""}
+  </div>`;
 }
 function mediaEl(u, attrs = "") {
   const url = esc(safeUrl(u));
@@ -519,16 +615,19 @@ function openPost(id) {
     <div class="sheet-body post" style="padding:0">
       <div class="ph"><div class="avatar" style="${bg(avatarOf(u))}"></div><b data-action="open-profile" data-uid="${esc(u.uid || "")}">${esc(u.displayName)}${verified(u)}</b>
         <button class="icon-btn" data-action="post-menu" data-id="${esc(p.id)}"><span class="material-symbols-outlined">more_horiz</span></button></div>
-      <div class="carousel" id="pd-car">${p.imageUrls.map((x) => mediaEl(x)).join("")}</div>
+      ${tagsHtml(p, true)}
+      <div class="carousel" id="pd-car">${p.imageUrls.map((x) => mediaEl(x, safeUrl(p.musicUrl) && isVideo(x) ? "muted" : "")).join("")}</div>
       ${p.imageUrls.length > 1 ? `<div class="dots" id="pd-dots">${p.imageUrls.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}
       <div class="pa">
         <button data-action="like" data-id="${esc(p.id)}" class="${liked ? "liked" : ""}"><span class="material-symbols-outlined ${liked ? "filled" : ""}">favorite</span></button>
         <button data-action="comments" data-id="${esc(p.id)}"><span class="material-symbols-outlined">chat_bubble</span></button>
         <button data-action="share" data-id="${esc(p.id)}"><span class="material-symbols-outlined">send</span></button>
+        <span style="flex:1"></span>${saveBtn(p.id)}
       </div>
       <div class="pt"><b data-likes="${esc(p.id)}">${p.likesCount} beğenme</b><br>${p.caption ? `<b>${esc(u.displayName)}</b> ${esc(p.caption)}<br>` : ""}
         <button class="muted" data-action="comments" data-id="${esc(p.id)}" style="padding:4px 0">Yorumları gör</button><br><small class="muted">${timeAgo(p.createdAt)} önce</small></div>
     </div>`, { full: true });
+  if (safeUrl(p.musicUrl)) music.play(p.musicUrl);
   const car = $("#pd-car");
   car?.addEventListener("scroll", () => { const i = Math.round(car.scrollLeft / car.clientWidth); $$("#pd-dots i").forEach((d, k) => d.classList.toggle("on", k === i)); });
   car?.addEventListener("dblclick", () => { if (!p.likedBy.includes(myName())) toggleLike(p.id); });
@@ -550,7 +649,7 @@ async function openComments(id) {
     e.preventDefault(); const inp = $("#cm-input"); const text = inp.value.trim(); if (!text) return;
     inp.value = "";
     await api.addComment(id, myName(), text);
-    api.notify(postOwner(p).displayName, myName(), `gönderine yorum yaptı: ${text.slice(0, 40)}`);
+    tell(postOwner(p), "comment", `gönderine yorum yaptı: ${text.slice(0, 40)}`, "#/post/" + id);
     load();
   };
 }
@@ -687,8 +786,10 @@ async function renderProfile(uid) {
   const isCF = (S.me.closeFriends || []).includes(uid);
   const d = distanceKm(S.me, u); const a = age(u.birthdate);
   let tab = S.profileTab;
-  if (tab === "archive" && !isMe) tab = "posts";
-  const tabPosts = tab === "reels" ? visible.filter((p) => isVideo(p.imageUrls[0])) : tab === "archive" ? posts.filter((p) => p.isArchived) : visible;
+  if ((tab === "archive" || tab === "saved") && !isMe) tab = "posts";
+  const open = (p) => !postHidden(p) && (!p.isArchived || postOwner(p).uid === S.me.uid);
+  const tabPosts = tab === "reels" ? visible.filter((p) => isVideo(p.imageUrls[0])) : tab === "archive" ? posts.filter((p) => p.isArchived)
+    : tab === "saved" ? S.posts.filter((p) => open(p) && (S.savedLikes ? p.likedBy.includes(myName()) : S.saved.has(p.id))) : visible;
   $("#profile-body").innerHTML = `
     <div class="p-head">
       <div class="ringwrap ${hasStory ? "has" : ""}" ${hasStory ? `data-action="open-story" data-uid="${esc(uid)}"` : ""}><div class="avatar" style="${bg(avatarOf(u))}"></div></div>
@@ -711,10 +812,12 @@ async function renderProfile(uid) {
     <div class="tabs">
       <button data-action="ptab" data-tab="posts" class="${tab === "posts" ? "on" : ""}"><span class="material-symbols-outlined">grid_on</span></button>
       <button data-action="ptab" data-tab="reels" class="${tab === "reels" ? "on" : ""}"><span class="material-symbols-outlined">movie</span></button>
-      ${isMe ? `<button data-action="ptab" data-tab="archive" class="${tab === "archive" ? "on" : ""}"><span class="material-symbols-outlined">inventory_2</span></button>` : ""}
+      ${isMe ? `<button data-action="ptab" data-tab="archive" class="${tab === "archive" ? "on" : ""}"><span class="material-symbols-outlined">inventory_2</span></button>
+      <button data-action="ptab" data-tab="saved" title="Kaydedilenler" class="${tab === "saved" ? "on" : ""}"><span class="material-symbols-outlined">bookmark</span></button>` : ""}
     </div>
+    ${tab === "saved" ? `<div class="chips" style="padding:10px 16px"><button class="chip ${S.savedLikes ? "" : "on"}" data-action="saved-kind">Kaydedilenler</button><button class="chip ${S.savedLikes ? "on" : ""}" data-action="saved-kind" data-likes="1">Beğendiklerim</button></div>` : ""}
     ${tabPosts.length ? `<div class="grid">${tabPosts.map(postTile).join("")}</div>`
-      : `<div class="empty"><span class="material-symbols-outlined">${tab === "reels" ? "movie" : "photo_camera"}</span>${isMe && tab === "posts" ? '<b style="color:var(--text)">İlk gönderini paylaş</b><button class="btn primary" data-action="create-post">Paylaş</button>' : "Henüz gönderi yok"}</div>`}`;
+      : `<div class="empty"><span class="material-symbols-outlined">${{ reels: "movie", saved: "bookmark" }[tab] || "photo_camera"}</span>${isMe && tab === "posts" ? '<b style="color:var(--text)">İlk gönderini paylaş</b><button class="btn primary" data-action="create-post">Paylaş</button>' : tab === "saved" ? (S.savedLikes ? "Henüz bir gönderi beğenmedin." : "Bir gönderideki yer imine dokun, burada toplansın. Bunu yalnızca sen görürsün.") : "Henüz gönderi yok"}</div>`}`;
 }
 async function toggleFollow(uid, btn) {
   const on = !(S.me.following || []).includes(uid);
@@ -722,7 +825,7 @@ async function toggleFollow(uid, btn) {
   const t = S.users[uid]; t.followers = (t.followers || []).filter((x) => x !== S.me.uid); if (on) t.followers.push(S.me.uid);
   if (btn && btn.closest(".reel")) btn.remove();
   if (S.view === "profile") renderProfile(S.profileUid);
-  try { await api.setFollow(uid, on); if (on) api.notify(t.displayName, myName(), "seni takip etmeye başladı."); }
+  try { await api.setFollow(uid, on); if (on) tell(t, "follow", "seni takip etmeye başladı.", "#/profile/" + S.me.uid, `follow_${uid}_${S.me.uid}`); }
   catch (e) { toast("İşlem başarısız"); }
 }
 function listFollow(uid, kind) {
@@ -812,6 +915,7 @@ async function openChat(chatId) {
   api.markSeen(chatId);
 }
 function renderMsgs(msgs) {
+  S.msgs = msgs;
   const box = $("#msgs");
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const o = S.chatMeta ? otherOf(S.chatMeta) : null;
@@ -824,10 +928,12 @@ function renderMsgs(msgs) {
     if (m.timestamp - lastT > 30 * 60 * 1000) html += `<div class="msg-time">${new Date(m.timestamp).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>`;
     lastT = m.timestamp;
     const mine = m.senderId === S.me.uid;
-    html += msgHtml(m.text || "", mine);
+    const rx = Object.values(m.reactions || {});
+    html += `<div class="mrow${mine ? " me" : ""}" data-mid="${esc(m.id)}">${msgHtml(m, mine)}${rx.length ? `<span class="rx">${esc([...new Set(rx)].join(""))}${rx.length > 1 ? ` ${rx.length}` : ""}</span>` : ""}</div>`;
   });
   html += '<div id="seen-slot"></div>';
   box.innerHTML = html;
+  voice.paint();
   S.lastMsgMine = msgs[msgs.length - 1].senderId === S.me.uid;
   paintSeen();
   if (atBottom || box.dataset.chat !== S.chatId) box.scrollTop = box.scrollHeight;
@@ -839,10 +945,11 @@ function paintSeen() {
   const typing = S.chatMeta.typing && Date.now() - (S.chatMeta.typing[o.uid] || 0) < 4000;
   slot.innerHTML = typing ? '<div class="typing">yazıyor...</div>' : S.lastMsgMine && (S.chatMeta.seenBy || []).includes(o.uid) ? '<div class="seen" style="text-align:right">Görüldü</div>' : "";
 }
-function msgHtml(t, mine) {
+function msgHtml(m, mine) {
+  const t = m.text || "";
   const cls = "msg" + (mine ? " me" : "");
   if (t.startsWith("[PAYLAŞIM] ")) return `<div class="${cls} media">${mediaEl(t.slice(11))}</div>`;
-  if (t.startsWith("[SES] ")) return `<div class="${cls}"><audio controls src="${esc(safeUrl(t.slice(6)))}" style="height:34px;width:200px"></audio></div>`;
+  if (t.startsWith("[SES] ")) return `<button class="${cls} vp" data-action="voice" data-voice="${esc(m.id)}" data-src="${esc(safeUrl(t.slice(6)))}" data-dur="${+m.dur || 0}"><span class="material-symbols-outlined filled vp-icon">play_arrow</span><span class="vp-bar"><i></i></span><span class="vp-time"></span></button>`;
   if (t.startsWith("[GONDERI] ")) {
     const p = S.posts.find((x) => x.id === t.slice(10).trim());
     if (!p) return `<div class="${cls}"><i>Gönderi artık mevcut değil</i></div>`;
@@ -855,13 +962,14 @@ function msgHtml(t, mine) {
   return `<div class="${cls}">${esc(t)}</div>`;
 }
 function closeChat() {
+  stopRecording(); voice.stop(); S.msgs = [];
   unsubMsgs?.(); unsubChat?.(); unsubMsgs = unsubChat = null;
   S.chatId = null; S.chatMeta = null; $("#chat").classList.remove("open"); $("#msgs").dataset.chat = "";
 }
 let typingSent = 0;
 $("#chat-input").addEventListener("input", (e) => {
   const has = !!e.target.value.trim();
-  $("#chat-send").classList.toggle("hidden", !has); $("#chat-heart").classList.toggle("hidden", has);
+  $("#chat-send").classList.toggle("hidden", !has); $("#chat-heart").classList.toggle("hidden", has); $("#chat-mic").classList.toggle("hidden", has);
   if (has && Date.now() - typingSent > 2500 && S.chatId) { typingSent = Date.now(); api.setTyping(S.chatId); }
 });
 $("#composer").addEventListener("submit", async (e) => {
@@ -877,11 +985,80 @@ $("#chat-file").addEventListener("change", async (e) => {
   try { const url = await uploadFile(f); await sendToChat(S.chatId, "[PAYLAŞIM] " + url, isVideo(url) ? "🎥 Video" : "📷 Fotoğraf"); }
   catch (err) { toast(err.message || "Yüklenemedi"); }
 });
-async function sendToChat(chatId, text, preview) {
+// ---- voice messages
+function paintRecording(on) { $("#rec").classList.toggle("hidden", !on); $("#composer .box:not(.rec)").classList.toggle("hidden", on); }
+function stopRecording() { if (recorder.active) recorder.cancel(); paintRecording(false); }
+$("#chat-mic").addEventListener("click", async () => {
+  const chatId = S.chatId; if (!chatId || recorder.active) return;
+  voice.stop();
+  $("#rec-time").textContent = "0:00"; $("#rec-label").textContent = "Kaydediliyor...";
   try {
-    await api.sendMessage(chatId, text, preview.slice(0, 80));
+    await recorder.start((s) => { $("#rec-time").textContent = fmtTime(s); if (s >= MAX_SECONDS) $("#rec-label").textContent = "Süre doldu"; });
+    if (S.chatId !== chatId) return stopRecording(); // left the chat while the permission prompt was up
+    paintRecording(true);
+  } catch (e) { toast(e.message); }
+});
+async function sendRecording() {
+  const chatId = S.chatId; const rec = await recorder.finish(); paintRecording(false);
+  if (!rec || !chatId) return;
+  toast("Sesli mesaj gönderiliyor...");
+  try { await sendToChat(chatId, "[SES] " + await uploadFile(rec.file), "🎤 Sesli mesaj", { dur: rec.dur }); }
+  catch (e) { toast(e.message || "Gönderilemedi"); }
+}
+
+// ---- reactions and unsend: hold (or right-click) a message for the menu, double tap for a heart
+const MSG_EMOJIS = ["❤️", "😂", "😮", "😢", "🔥", "👍"];
+function msgMenu(id) {
+  const m = S.msgs.find((x) => x.id === id); if (!m) return;
+  const mine = m.senderId === S.me.uid, plain = !/^\[(SES|PAYLAŞIM|GONDERI)\] /.test(m.text || "");
+  openSheet(`<div class="sheet-body" style="padding:0">
+    ${S.chatMeta && isHidden(otherOf(S.chatMeta).uid) ? "" : `<div class="rx-row">${MSG_EMOJIS.map((e) => `<button data-action="msg-react" data-id="${esc(id)}" data-e="${e}" class="${m.reactions?.[S.me.uid] === e ? "on" : ""}">${e}</button>`).join("")}</div>`}
+    ${plain ? `<button class="list-btn" data-action="msg-copy" data-id="${esc(id)}"><span class="material-symbols-outlined">content_copy</span>Kopyala</button>` : ""}
+    ${mine ? `<button class="list-btn danger" data-action="msg-unsend" data-id="${esc(id)}"><span class="material-symbols-outlined">undo</span>Mesajı geri al</button>` : ""}
+    <button class="list-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span>İptal</button></div>`, { center: true });
+}
+async function reactToMsg(id, emoji) {
+  const m = S.msgs.find((x) => x.id === id), chatId = S.chatId, o = S.chatMeta && otherOf(S.chatMeta); if (!m || !o || isHidden(o.uid)) return;
+  const next = m.reactions?.[S.me.uid] === emoji ? null : emoji;
+  try {
+    await api.reactMessage(chatId, id, next);
+    if (next && m.senderId === o.uid) tell(o, "message", `mesajına ${next} tepkisi verdi`, "#/messages/" + chatId, `msgrx_${id}_${S.me.uid}`);
+  } catch (e) { console.error(e); toast("Tepki eklenemedi"); }
+}
+async function unsendMsg(id) {
+  const chatId = S.chatId, left = S.msgs.filter((x) => x.id !== id), prev = left.at(-1);
+  if (!confirm("Mesaj geri alınsın mı? Karşı taraf da artık göremez.")) return;
+  closeSheet();
+  if (voice.id === id) voice.stop();
+  // Removing the newest message: the chat list goes back to showing the one before it.
+  const last = S.msgs.at(-1)?.id !== id ? null : prev
+    ? { lastMessage: previewText(prev.text || "").slice(0, 80), lastSenderId: prev.senderId }
+    : { lastMessage: S.chatMeta?.isMatch ? "Yeni Eşleşme!" : "", lastSenderId: "" };
+  try { await api.deleteMessage(chatId, id, last); toast("Mesaj geri alındı"); }
+  catch (e) { console.error(e); toast("Mesaj geri alınamadı"); }
+}
+{
+  const box = $("#msgs"); let timer, held = false, x = 0, y = 0, tap = { id: null, t: 0 };
+  const rowId = (e) => e.target.closest("[data-mid]")?.dataset.mid;
+  box.addEventListener("pointerdown", (e) => {
+    const id = rowId(e); held = false; x = e.clientX; y = e.clientY; clearTimeout(timer);
+    if (id && e.button === 0) timer = setTimeout(() => { held = true; msgMenu(id); }, 450);
+  });
+  box.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 10) clearTimeout(timer); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => box.addEventListener(ev, () => clearTimeout(timer)));
+  box.addEventListener("contextmenu", (e) => { const id = rowId(e); if (!id) return; e.preventDefault(); clearTimeout(timer); if (!held) msgMenu(id); });
+  box.addEventListener("click", (e) => {
+    if (held) { held = false; e.stopPropagation(); e.preventDefault(); return; } // the release after a hold is not a tap
+    const id = rowId(e); if (!id || e.target.closest("[data-action], video")) return;
+    if (tap.id === id && Date.now() - tap.t < 300) { tap.id = null; reactToMsg(id, "❤️"); } else tap = { id, t: Date.now() };
+  });
+}
+async function sendToChat(chatId, text, preview, extra) {
+  try {
+    const id = await api.sendMessage(chatId, text, preview.slice(0, 80), extra);
     const c = S.chats.find((x) => x.id === chatId); const o = c && otherOf(c);
-    if (o) api.notify(o.displayName, myName(), `sana bir mesaj gönderdi: ${preview.slice(0, 30)}`);
+    // Same id as the message, so unsending can take the notification back too.
+    tell(o, "message", `sana bir mesaj gönderdi: ${preview.slice(0, 60)}`, "#/messages/" + chatId, id);
   } catch (e) { toast("Mesaj gönderilemedi"); }
 }
 async function messageUser(uid) {
@@ -904,21 +1081,63 @@ function newMessageSheet() {
 // ---------------------------------------------------------------- NOTIFICATIONS
 function watchNotifications() {
   unsubNoti?.();
+  let known = null;
   unsubNoti = api.watchNotifications(myName(), (list) => {
+    // Works without the push server too, as long as the app is open in the background.
+    if (known && document.hidden && pushWanted()) list.filter((n) => !known.has(n.id) && !nameHidden(n.from)).forEach(showLocal);
+    known = new Set(list.map((n) => n.id));
     S.notifications = list;
     $("#noti-dot").classList.toggle("hidden", !list.some((n) => n.createdAt > S.notiSeenAt));
   });
 }
+const pushWanted = () => localStorage.getItem("swinder_push") === "1" && "Notification" in window && Notification.permission === "granted";
+// `ready` waits until the worker is active, but never settles when none is registered.
+const swReg = async () => (await navigator.serviceWorker?.getRegistration() ? navigator.serviceWorker.ready : null);
+async function showLocal(n) {
+  (await swReg())?.active.postMessage({ type: "notify", d: { id: n.id, title: n.from, body: n.text, link: n.link } });
+}
+// This device's push token can change, so refresh it on every start.
+async function syncPush() {
+  if (!pushWanted() || !api.registerPush) return;
+  const reg = await swReg();
+  if (!reg) throw new Error("Bildirimler için site https üzerinden açılmalı.");
+  await api.registerPush(reg);
+}
+async function setPush(on) {
+  if (!on) { localStorage.setItem("swinder_push", "0"); await api.unregisterPush?.(); return toast("Bildirimler kapatıldı"); }
+  if (await Notification.requestPermission() !== "granted") throw new Error("Bildirim izni verilmedi. Tarayıcı ayarlarından bu siteye izin ver.");
+  localStorage.setItem("swinder_push", "1");
+  try { await syncPush(); toast("Bildirimler açık"); }
+  catch (e) { console.error(e); toast("Bu cihaz kaydedilemedi, bildirimler yalnızca uygulama arka planda açıkken gelir. (" + (e.code || e.message) + ")"); }
+}
+function pushSettings() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const ok = "Notification" in window && "serviceWorker" in navigator;
+  openSheet(`${sheetHead("Telefon bildirimleri")}<div class="sheet-body">
+    ${ok ? `<div class="row" style="justify-content:space-between"><div><b>Bildirimleri aç</b><br><small class="muted">Yeni mesaj, eşleşme, beğeni, yorum, takip ve hikaye tepkileri</small></div><label class="switch"><input type="checkbox" id="ps-on" ${pushWanted() ? "checked" : ""}><span></span></label></div>`
+      : `<div class="empty" style="padding:10px"><span class="material-symbols-outlined">notifications_off</span>${ios && !standalone ? "iPhone'da bildirim almak için önce uygulamayı ana ekrana ekle: Safari'de Paylaş düğmesi, ardından “Ana Ekrana Ekle”. Sonra Swinder'ı oradan aç." : "Bu tarayıcı bildirimleri desteklemiyor."}</div>`}</div>`);
+  if (ok) $("#ps-on").onchange = async (e) => {
+    const el = e.target; el.disabled = true;
+    try { await setPush(el.checked); } catch (err) { toast(err.message); }
+    el.checked = pushWanted(); el.disabled = false;
+  };
+}
+navigator.serviceWorker?.addEventListener("message", (e) => {
+  if (e.data?.type !== "open" || !/^#\//.test(e.data.link)) return;
+  closeStoriesIfOpen(); $("#sheet").dataset.back = ""; closeSheet();
+  if (location.hash === e.data.link) route(); else location.hash = e.data.link;
+});
 function openNotifications() {
   S.notiSeenAt = Date.now(); localStorage.setItem("swinder_noti_seen", S.notiSeenAt); $("#noti-dot").classList.add("hidden");
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Bildirimler</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
-    <div class="sheet-body" style="padding:4px 0">${S.notifications.filter((n) => !nameHidden(n.from)).slice(0, 60).map((n) => {
+    <div class="sheet-body" style="padding:4px 0">${pushWanted() ? "" : `<button class="list-btn" data-action="push-settings"><span class="material-symbols-outlined" style="color:var(--gold)">notifications_active</span>Telefonuna da bildirim gelsin</button>`}${S.notifications.filter((n) => !nameHidden(n.from)).slice(0, 60).map((n) => {
       const u = userByName(n.from) || { displayName: n.from };
-      return `<div class="user-row" data-action="open-profile" data-uid="${esc(u.uid || "")}"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t" style="font-size:14px"><b style="display:inline">${esc(n.from)}</b> ${esc(n.text)} <span class="muted">${timeAgo(n.createdAt)}</span></div></div>`;
+      return `<div class="user-row" data-action="${n.link ? "open-link" : "open-profile"}" data-link="${esc(n.link || "")}" data-uid="${esc(u.uid || "")}"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t" style="font-size:14px"><b style="display:inline">${esc(n.from)}</b> ${esc(n.text)} <span class="muted">${timeAgo(n.createdAt)}</span></div></div>`;
     }).join("") || '<div class="empty"><span class="material-symbols-outlined">notifications</span>Henüz bildirim yok.</div>'}</div>`);
 }
 
 // ---------------------------------------------------------------- CREATE (post / story / note)
+const CITIES = ["İstanbul", "Ankara", "İzmir", "Antalya", "Bursa", "Adana", "Eskişehir", "Muğla", "Trabzon", "Gaziantep", "Konya", "Mersin", "Kapadokya, Nevşehir", "Bodrum, Muğla", "Çeşme, İzmir"];
 function openCreate(mode = "post") {
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Oluştur</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
     <div class="sheet-body">
@@ -940,10 +1159,19 @@ function openCreate(mode = "post") {
     const multi = m === "post";
     body.innerHTML = `<label class="picker"><span class="material-symbols-outlined" style="font-size:42px">add_photo_alternate</span>${multi ? "Fotoğraf veya video seç (birden fazla olabilir)" : "Fotoğraf veya video seç"}<input type="file" id="cr-files" accept="image/*,video/*" ${multi ? "multiple" : ""} hidden></label>
       <div class="upload-preview" id="cr-prev"></div>
-      ${multi ? '<textarea class="field" id="cr-cap" maxlength="2200" placeholder="Açıklama yaz..."></textarea>' :
+      ${multi ? `<textarea class="field" id="cr-cap" maxlength="2200" placeholder="Açıklama yaz..."></textarea>
+        <div class="tag-field"><span class="material-symbols-outlined">location_on</span><input class="field" id="cr-loc" maxlength="60" list="cr-locs" placeholder="Konum ekle"></div>
+        <datalist id="cr-locs">${[...new Set(S.posts.map((p) => p.location).filter(Boolean).concat(CITIES))].slice(0, 60).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+        <div class="tag-field"><span class="material-symbols-outlined">music_note</span><input class="field" id="cr-mus" maxlength="80" placeholder="Müzik: şarkı adı - sanatçı">
+          <label class="btn" id="cr-mus-l"><span id="cr-mus-s">Ses ekle</span><input type="file" id="cr-mus-f" accept="audio/*,.mp3,.m4a" hidden></label></div>` :
         `<div class="row" style="justify-content:space-between;margin-bottom:14px"><div><b style="color:#2ecc71">Yakın arkadaşlar</b><br><small class="muted">Sadece yakın arkadaşların görsün</small></div><label class="switch"><input type="checkbox" id="cr-cf"><span></span></label></div>`}
       <button class="btn primary block" id="cr-go">Paylaş</button>`;
-    let files = [];
+    let files = [], song = null;
+    if (multi) $("#cr-mus-f").onchange = (e) => {
+      song = e.target.files[0] || null;
+      $("#cr-mus-s").textContent = song ? "✓ Eklendi" : "Ses ekle";
+      if (song && !$("#cr-mus").value.trim()) $("#cr-mus").value = song.name.replace(/\.\w+$/, "").slice(0, 80);
+    };
     $("#cr-files").onchange = (e) => {
       files = [...e.target.files].slice(0, multi ? 10 : 1);
       $("#cr-prev").innerHTML = files.map((f) => { const u = URL.createObjectURL(f); return f.type.startsWith("video") ? `<video src="${u}" muted></video>` : `<img src="${u}">`; }).join("");
@@ -952,7 +1180,10 @@ function openCreate(mode = "post") {
       if (!files.length) return toast("Önce bir dosya seç");
       const urls = [];
       for (const f of files) urls.push(await uploadFile(f));
-      if (multi) await api.createPost({ urls, caption: $("#cr-cap").value.trim(), username: myName() });
+      if (multi) await api.createPost({
+        urls, caption: $("#cr-cap").value.trim(), username: myName(), location: $("#cr-loc").value.trim(),
+        musicTitle: $("#cr-mus").value.trim(), musicUrl: song ? await uploadFile(song) : "",
+      });
       else await api.addStory(urls[0], myName(), $("#cr-cf").checked);
       closeSheet(); toast(multi ? "Gönderi paylaşıldı" : "Hikaye paylaşıldı");
       await reloadContent();
@@ -973,6 +1204,7 @@ function openSettings() {
   openSheet(`<div class="sheet-body" style="padding:0">
     <button class="list-btn" data-action="edit-profile"><span class="material-symbols-outlined">edit</span>Profili düzenle</button>
     <button class="list-btn" data-action="prefs"><span class="material-symbols-outlined">tune</span>Keşif tercihleri</button>
+    <button class="list-btn" data-action="push-settings"><span class="material-symbols-outlined">notifications</span>Telefon bildirimleri</button>
     <button class="list-btn" data-action="list-blocked"><span class="material-symbols-outlined">block</span>Engellenen hesaplar</button>
     ${S.auth?.isAdmin ? '<button class="list-btn" data-action="reports"><span class="material-symbols-outlined" style="color:var(--gold)">shield_person</span>Şikayetler (yönetici)</button>' : ""}
     <button class="list-btn" data-action="list-close-friends"><span class="material-symbols-outlined" style="color:#2ecc71">stars</span>Yakın arkadaşlar</button>
@@ -1070,7 +1302,9 @@ function openPrefs() {
 }
 
 // ---------------------------------------------------------------- sheet
+const sheetHead = (title) => `<div class="sheet-head"><span style="width:40px"></span><span>${title}</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>`;
 function openSheet(html, { full = false, center = false } = {}) {
+  if (S.view !== "reels") music.stop();
   $("#sheet-inner").innerHTML = html;
   const o = $("#sheet"); o.className = "overlay open" + (full ? " full" : "") + (center ? " center" : "");
   o.dataset.back = "";
@@ -1078,6 +1312,7 @@ function openSheet(html, { full = false, center = false } = {}) {
 function closeSheet() {
   const o = $("#sheet");
   $$("video", o).forEach((v) => v.pause());
+  if (S.view !== "reels") music.stop();
   const back = o.dataset.back;
   if (back) { o.dataset.back = ""; return openPost(back); }
   o.className = "overlay"; $("#sheet-inner").innerHTML = "";
@@ -1090,6 +1325,15 @@ const ACTIONS = {
   notifications: openNotifications, prefs: openPrefs, settings: openSettings, "edit-profile": editProfile,
   undo, "card-profile": () => { const c = $("#deck").lastElementChild; if (c?.dataset.uid) go("profile", c.dataset.uid); },
   "open-story": (el) => openStories(el.dataset.uid), "close-story": closeStories, "story-prev": () => storyStep(-1), "story-next": () => storyStep(1),
+  "story-react": (el) => reactToStory(el.dataset.e), "story-viewers": openStoryViewers,
+  save: (el) => toggleSave(el.dataset.id), "saved-kind": (el) => { S.savedLikes = !!el.dataset.likes; renderProfile(S.profileUid); },
+  music: (el) => (el.classList.contains("playing") ? music.stop() : music.play(el.dataset.music)),
+  "search-tag": (el) => { const q = el.dataset.q; $("#sheet").dataset.back = ""; closeSheet(); $("#search-input").value = q; if (S.view === "explore") renderExplore(); else go("explore"); },
+  voice: (el) => { music.stop(); voice.toggle(el.dataset.voice, el.dataset.src, () => toast("Ses oynatılamadı")); },
+  "rec-cancel": stopRecording, "rec-send": sendRecording,
+  "msg-react": (el) => { closeSheet(); reactToMsg(el.dataset.id, el.dataset.e); }, "msg-unsend": (el) => unsendMsg(el.dataset.id),
+  "msg-copy": (el) => { navigator.clipboard?.writeText(S.msgs.find((m) => m.id === el.dataset.id)?.text || ""); closeSheet(); toast("Kopyalandı"); },
+  "push-settings": pushSettings, "open-link": (el) => { closeSheet(); if (location.hash === el.dataset.link) route(); else location.hash = el.dataset.link; },
   "close-match": () => $("#match").classList.remove("open"),
   "open-post": (el) => openPost(el.dataset.id), like: (el) => toggleLike(el.dataset.id), comments: (el) => openComments(el.dataset.id),
   share: (el) => sharePost(el.dataset.id), "post-menu": (el) => postMenu(el.dataset.id),
@@ -1133,7 +1377,11 @@ document.addEventListener("click", (e) => {
 });
 $("#chat-who").addEventListener("click", () => { const uid = $("#chat-who").dataset.uid; if (uid) { closeChat(); go("profile", uid); } });
 document.addEventListener("keydown", (e) => {
-  if ($("#story-view").classList.contains("open")) { if (e.key === "Escape") closeStories(); if (e.key === "ArrowRight") storyStep(1); if (e.key === "ArrowLeft") storyStep(-1); return; }
+  if ($("#story-view").classList.contains("open")) {
+    if ($("#sheet").classList.contains("open")) { if (e.key === "Escape") closeSheet(); return; }
+    if (e.target.matches("input") && e.key !== "Escape") return;
+    if (e.key === "Escape") closeStories(); if (e.key === "ArrowRight") storyStep(1); if (e.key === "ArrowLeft") storyStep(-1); return;
+  }
   if (e.key === "Escape") { if ($("#sheet").classList.contains("open")) closeSheet(); else if (S.chatId) { closeChat(); renderMessages(); } $("#match").classList.remove("open"); return; }
   if (e.target.matches("input, textarea")) return;
   if (S.view === "home" && !$("#sheet").classList.contains("open")) {
@@ -1189,12 +1437,10 @@ api.onAuth(async (user) => {
   }
   if (S.me.email && api.name === "firebase") { api.scrubEmail(); delete S.me.email; } // older sign-ups stored it publicly
   $("#auth").classList.remove("open");
-  paintNavAvatar(); watchChats(); watchNotifications();
+  paintNavAvatar(); watchChats(); watchNotifications(); syncPush().catch((e) => console.warn("Bildirim kaydı yenilenemedi:", e));
   if (!booted) { booted = true; hideSplash(); }
   const action = params.get("action");
   if (action === "new_post") { history.replaceState(null, "", location.pathname + "#/home"); openCreate("post"); }
   else if (action === "messages") location.hash = "#/messages";
-  const postLink = location.hash.match(/^#\/post\/(.+)$/);
-  if (postLink) { location.hash = "#/explore"; openPost(decodeURIComponent(postLink[1])); }
   route();
 });

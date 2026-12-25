@@ -92,8 +92,14 @@
         <div class="box">
           <input type="text" id="chat-input" placeholder="Mesaj..." maxlength="1000">
           <label class="icon-btn" title="Fotoğraf gönder"><span class="material-symbols-outlined">image</span><input type="file" id="chat-file" accept="image/*,video/*" hidden></label>
+          <button type="button" class="icon-btn" id="chat-mic" title="Sesli mesaj"><span class="material-symbols-outlined">mic</span></button>
           <button type="button" class="icon-btn" id="chat-heart" title="Kalp gönder"><span class="material-symbols-outlined">favorite</span></button>
           <button type="submit" class="send hidden" id="chat-send">Gönder</button>
+        </div>
+        <div class="box rec hidden" id="rec">
+          <button type="button" class="icon-btn" data-action="rec-cancel" title="Kaydı sil"><span class="material-symbols-outlined">delete</span></button>
+          <i></i><b id="rec-time">0:00</b><span class="muted" id="rec-label">Kaydediliyor...</span>
+          <button type="button" class="send" data-action="rec-send">Gönder</button>
         </div>
       </form>
       <div class="chat-blocked hidden" id="chat-blocked"></div>
@@ -114,7 +120,11 @@
     <div class="sv-head"><div class="avatar" id="sv-avatar"></div><span id="sv-name"></span><span class="muted" id="sv-time" style="font-weight:400"></span><span style="flex:1"></span><button class="icon-btn" data-action="close-story"><span class="material-symbols-outlined">close</span></button></div>
     <div class="media" id="sv-media"></div>
     <div class="tap l" data-action="story-prev"></div><div class="tap r" data-action="story-next"></div>
+    <div class="sv-foot">
+    <div class="sv-react" id="sv-react"></div>
+    <button class="sv-views hidden" id="sv-views" data-action="story-viewers"></button>
     <form class="reply" id="sv-reply"><input id="sv-reply-input" placeholder="Mesaj gönder..." autocomplete="off"><button class="icon-btn" type="submit"><span class="material-symbols-outlined">send</span></button></form>
+    </div>
   </div>
 
   <!-- Eşleşme -->

@@ -14,6 +14,7 @@ service cloud.firestore {
     function myName() { return userDoc(me()).displayName; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function onlyChanged(keys) { return changed().hasOnly(keys); }
+    function shortText(v, max) { return v is string && v.size() <= max; }
     // `uid` has not blocked the current user.
     function notBlockedBy(uid) { return uid == me() || !(me() in userDoc(uid).get('blocked', [])); }
     function liked(a, b) {
@@ -89,6 +90,17 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == me();
       allow delete: if signedIn() && (resource.data.uid == me() || isAdmin());
+
+      // Who saw it (doc id = viewer). Only the owner sees the list.
+      match /gorenler/{viewerId} {
+        function storyOwner() { return get(/databases/$(database)/documents/hikayeler/$(storyId)).data.uid; }
+        allow read: if signedIn() && (viewerId == me() || storyOwner() == me());
+        allow create, update: if signedIn() && viewerId == me()
+          && request.resource.data.uid == me()
+          && request.resource.data.keys().hasOnly(['uid', 'username', 'seenAt', 'reaction'])
+          && shortText(request.resource.data.get('reaction', ''), 8)
+          && notBlockedBy(storyOwner());
+      }
     }
     match /notlar/{noteId} {
       allow read: if signedIn();
@@ -133,15 +145,40 @@ service cloud.firestore {
           && request.resource.data.senderId == me()
           && notBlockedBy(chat().users[0]) && notBlockedBy(chat().users[1])
           && request.resource.data.text is string && request.resource.data.text.size() <= 2000;
-        allow update: if signedIn() && me() in chat().users && onlyChanged(['read']);
+        allow update: if signedIn() && me() in chat().users
+          && (onlyChanged(['read']) || (onlyChanged(['reactions']) && onlyMyReaction()
+            && notBlockedBy(chat().users[0]) && notBlockedBy(chat().users[1])));
+        // Unsend.
+        allow delete: if signedIn() && resource.data.senderId == me();
+
+        function onlyMyReaction() {
+          let after = request.resource.data.get('reactions', {});
+          return after.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([me()])
+            && shortText(after.get(me(), ''), 8);
+        }
       }
     }
 
     // ---------- notifications (addressed by username) ----------
     match /bildirimler/{notiId} {
-      allow read, delete: if signedIn() && resource.data.to == myName();
+      allow read: if signedIn() && resource.data.to == myName();
+      // The sender may delete too: unsending a message removes its notification.
+      allow delete: if signedIn() && (resource.data.get('fromUid', '') == me() || resource.data.to == myName());
       allow create: if signedIn() && request.resource.data.from == myName()
+        && request.resource.data.get('fromUid', me()) == me()
+        && request.resource.data.get('link', '#/').matches('#/.*')
+        && (request.resource.data.get('toUid', null) == null
+          || (userDoc(request.resource.data.toUid).displayName == request.resource.data.to
+            && notBlockedBy(request.resource.data.toUid)))
         && request.resource.data.text is string && request.resource.data.text.size() <= 300;
+    }
+
+    // ---------- private to one user ----------
+    match /kaydedilenler/{userId} {
+      allow read, write: if signedIn() && userId == me();
+    }
+    match /bildirimTokenlari/{userId}/cihazlar/{token} {
+      allow read, write: if signedIn() && userId == me();
     }
 
     // ---------- broadcast channels (older pages) ----------
