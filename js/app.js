@@ -1,5 +1,6 @@
 // Swinder: Tinder-style home, Instagram-style explore / reels / profile / DMs.
 import { recorder, voice, music, fmtTime, MAX_SECONDS } from "./audio.js";
+import { fold, tokens, mentionsIn, tagsIn, searchWords, nameKey, NAME_RULE } from "./text.js";
 
 const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo") || localStorage.getItem("swinder_demo") === "1";
@@ -90,17 +91,22 @@ async function uploadFile(file, { maxSide = 1600 } = {}) {
 
 // ---------------------------------------------------------------- state
 const S = {
-  auth: null, me: null, users: {}, byName: {}, posts: [], stories: [], swiped: new Map(), likedMe: new Set(),
+  auth: null, me: null, users: {}, byName: {}, posts: new Map(), stories: [], swiped: new Map(), likedMe: new Set(),
   chats: [], notifications: [], seenStories: new Set(JSON.parse(localStorage.getItem("swinder_seen_stories") || "[]")),
   deck: [], history: [], view: "home", profileUid: null, profileTab: "posts", chatId: null,
   saved: new Set(), msgs: [], storyReactions: JSON.parse(localStorage.getItem("swinder_story_rx") || "{}"),
   notiSeenAt: +localStorage.getItem("swinder_noti_seen") || 0,
 };
-const userByName = (n) => S.byName[n] || null;
-const postOwner = (p) => S.users[p.uid] || userByName(p.username) || { displayName: p.username };
+const DELETED = "Silinmiş kullanıcı";
+// Whoever is behind an account id. The name stored next to it is only used until the
+// profile is loaded, or for records so old that they have no id.
+const person = (uid, name) => S.users[uid] || (!uid ? S.byName[name] || { displayName: name || DELETED }
+  : S.gone.has(uid) ? { uid, displayName: DELETED, gone: true } : { uid, displayName: name || "Kullanıcı" });
+const post = (id) => S.posts.get(id);
+const postOwner = (p) => person(p.uid, p.username);
+const iLike = (p) => p.likedBy.includes(S.me.uid) || p.likedBy.includes(myName());
 // Blocking works both ways: hide people I blocked and people who blocked me.
 const isHidden = (uid) => !!uid && !!S.me && uid !== S.me.uid && ((S.me.blocked || []).includes(uid) || (S.users[uid]?.blocked || []).includes(S.me.uid));
-const nameHidden = (n) => { const u = userByName(n); return u ? isHidden(u.uid) : false; };
 const postHidden = (p) => isHidden(postOwner(p).uid);
 const INTERESTS = ["✈️ Seyahat", "🎵 Müzik", "☕ Kahve", "📚 Kitap", "🎬 Sinema", "📷 Fotoğraf", "🏋️ Spor", "🧘 Yoga",
   "🏔️ Doğa", "🏕️ Kamp", "🌊 Deniz", "🍳 Yemek", "🍣 Sushi", "🍷 Şarap", "🎮 Oyun", "💻 Teknoloji", "🎨 Sanat", "💃 Dans",
@@ -110,26 +116,101 @@ const chipsHtml = (u, limit = 99) => (u.interests || []).slice(0, limit).map((x)
   `<span class="chip${u.uid !== S.me.uid && (S.me.interests || []).includes(x) ? " on" : ""}">${esc(x)}</span>`).join("");
 const myName = () => S.me?.displayName || S.auth?.displayName || "";
 // Tell someone about something I did. `key` makes repeats of the same event a no-op.
-const tell = (u, type, text, link, key) => u?.uid && u.uid !== S.me.uid && !isHidden(u.uid)
+const tell = (u, type, text, link, key) => u?.uid && !u.gone && u.uid !== S.me.uid && !isHidden(u.uid)
   && api.notify({ id: key, to: u.displayName, toUid: u.uid, from: myName(), text, type, link });
 const prefs = () => ({ ageMin: 18, ageMax: 60, showMe: "all", ...(S.me?.prefs || {}), maxDistance: S.me?.maxDistance ?? 100 });
 
-async function loadAll() {
-  const [users, posts, stories, sw, saved] = await Promise.all([
-    api.getUsers().catch(() => []), api.getPosts().catch(() => []), api.getStories().catch(() => []),
-    api.getSwipes().catch(() => ({ swiped: new Map(), likedMe: new Set() })),
-    api.getSaved().catch(() => []),
-  ]);
-  S.users = {}; S.byName = {};
-  users.forEach((u) => { S.users[u.uid] = u; if (u.displayName) S.byName[u.displayName] = u; });
-  S.me = S.users[S.auth.uid] || { uid: S.auth.uid, displayName: S.auth.displayName, followers: [], following: [], closeFriends: [] };
-  S.users[S.me.uid] = S.me;
-  S.posts = posts; S.stories = stories; S.swiped = sw.swiped; S.likedMe = sw.likedMe; S.saved = new Set(saved);
+// ---------------------------------------------------------------- loading
+// Nothing is downloaded in bulk: people and posts are fetched when a screen needs them and
+// kept in S.users / S.posts for the rest of the visit.
+const newFeed = () => ({ ids: [], after: null, done: false, at: 0, busy: null });
+function putUser(u) {
+  if (u.uid === S.me?.uid) return S.me;
+  const old = S.users[u.uid];
+  if (old && S.byName[old.displayName] === old) delete S.byName[old.displayName];
+  S.users[u.uid] = u; if (u.displayName) S.byName[u.displayName] = u;
+  return u;
 }
-async function refreshUsers() {
-  const users = await api.getUsers();
-  users.forEach((u) => { S.users[u.uid] = u; if (u.displayName) S.byName[u.displayName] = u; });
-  S.me = S.users[S.auth.uid] || S.me;
+const once = new Map(); // running requests, so two screens never fetch the same thing twice
+const share = (key, fn) => { if (!once.has(key)) once.set(key, fn().finally(() => once.delete(key))); return once.get(key); };
+const needUsers = (ids) => Promise.all([...new Set(ids)].filter((id) => id && !S.users[id] && !S.gone.has(id)).map((id) =>
+  share("u" + id, () => api.getUser(id).then((u) => { if (u) putUser(u); else S.gone.add(id); }).catch((e) => console.warn("Kullanıcı yüklenemedi:", e)))));
+async function findByName(name) {
+  if (nameKey(name) === nameKey(myName())) return S.me;
+  if (S.byName[name]) return S.byName[name];
+  const u = await share("n" + name, () => api.findUser(name)).catch(() => null);
+  return u ? putUser(u) : null;
+}
+async function putPosts(list) {
+  await Promise.all([needUsers(list.map((p) => p.uid)), ...[...new Set(list.filter((p) => !p.uid).map((p) => p.username))].map(findByName)]);
+  list.forEach((p) => { p.uid ||= p.username === myName() ? S.me.uid : S.byName[p.username]?.uid; S.posts.set(p.id, p); });
+  return list;
+}
+const needPosts = (ids) => Promise.all([...new Set(ids)].filter((id) => id && !S.posts.has(id) && !S.noPost.has(id)).map((id) =>
+  share("p" + id, async () => {
+    try { const p = await api.getPost(id); if (p) await putPosts([p]); else S.noPost.add(id); }
+    catch (e) { console.warn("Gönderi yüklenemedi:", e); S.noPost.add(id); setTimeout(() => S.noPost.delete(id), 30e3); }
+  })));
+// Next page of the newest posts, liked ones and videos first within the page. Explore and Reels share it.
+function moreFeed() {
+  const f = S.feed;
+  return (f.busy ||= (async () => {
+    try {
+      const page = await api.getFeed(f.after); await putPosts(page.posts);
+      f.after = page.after; f.done = page.done; f.at ||= Date.now();
+      const score = (p) => p.likesCount + (isVideo(p.imageUrls[0]) ? 15 : 0) - (Date.now() - p.createdAt) / 36e5 / 6;
+      const ids = page.posts.filter((p) => !f.ids.includes(p.id)).sort((a, b) => score(b) - score(a)).map((p) => p.id);
+      f.ids.push(...ids);
+      return ids;
+    } finally { f.busy = null; }
+  })());
+}
+function morePeople() {
+  const p = S.people;
+  return (p.busy ||= api.discoverUsers(p.cur).then((r) => { r.users.forEach(putUser); p.cur = r.cur; p.done = r.done; }).finally(() => { p.busy = null; }));
+}
+// Calls append(end) whenever the end of a scrolling box comes near, until it returns false.
+function endless(box, append) {
+  const end = document.createElement("div"); end.className = "endless"; end.innerHTML = '<div class="spinner"></div>'; box.append(end);
+  let busy = false;
+  const io = new IntersectionObserver(async (entries) => {
+    if (busy || !entries.at(-1).isIntersecting) return;
+    busy = true;
+    let more = false, failed = false;
+    try { more = await append(end); } catch (e) { console.error(e); failed = true; }
+    busy = false;
+    if (failed) { end.innerHTML = '<button class="btn">Yüklenemedi, tekrar dene</button>'; io.disconnect(); end.firstChild.onclick = () => { end.innerHTML = '<div class="spinner"></div>'; io.observe(end); }; return; }
+    io.unobserve(end);
+    if (more && end.isConnected) io.observe(end); else end.remove();
+  }, { root: box, rootMargin: "600px 0px" });
+  io.observe(end);
+}
+
+// My own swipes only decide who not to show again, so a week-old copy on this device will do.
+const swipesKey = () => "swinder_swipes_" + S.me.uid;
+function keepSwipes() {
+  if (api.name === "demo" || !S.swipesAt) return;
+  try { localStorage.setItem(swipesKey(), JSON.stringify({ at: S.swipesAt, list: [...S.swiped] })); } catch { /* storage full: load them next time */ }
+}
+async function loadSwipes() {
+  const kept = api.name === "demo" ? null : JSON.parse(localStorage.getItem(swipesKey()) || "null");
+  if (kept && Date.now() - kept.at < 7 * 864e5) { S.swipesAt = kept.at; S.swiped = new Map(kept.list); return; }
+  try { S.swiped = await api.getMySwipes(); S.swipesAt = Date.now(); keepSwipes(); }
+  catch (e) { console.warn("Kaydırmalar yüklenemedi:", e); S.swiped = new Map(); S.swipesAt = 0; }
+}
+async function loadStories() {
+  S.stories = await api.getStories().catch(() => []); S.storiesAt = Date.now();
+  await needUsers(S.stories.map((s) => s.uid));
+}
+async function loadAll() {
+  $("#deck").innerHTML = ""; $("#reels").dataset.sig = "";
+  Object.assign(S, { users: {}, byName: {}, gone: new Set(), posts: new Map(), noPost: new Set(), feed: newFeed(), people: { cur: null, done: false, busy: null }, fresh: {}, deck: [], history: [] });
+  const [me, likedMe, saved] = await Promise.all([api.getUser(S.auth.uid), api.getLikedMe().catch(() => []), api.getSaved().catch(() => [])]);
+  S.me = me || { uid: S.auth.uid, displayName: "", followers: [], following: [], closeFriends: [] };
+  S.users[S.me.uid] = S.me; if (S.me.displayName) S.byName[S.me.displayName] = S.me;
+  S.likedMe = new Set(likedMe); S.saved = new Set(saved);
+  await Promise.all([loadStories(), loadSwipes()]);
+  await needUsers(likedMe.filter((id) => !S.swiped.has(id)).slice(0, 30)); // they lead the deck
 }
 
 // ---------------------------------------------------------------- router
@@ -161,20 +242,27 @@ function route() {
   if (view !== "messages" && S.chatId) closeChat();
   if (deep) {
     const id = decodeURIComponent(deep[2]);
-    if (deep[1] === "post") { if (S.posts.some((p) => p.id === id)) openPost(id); else toast("Gönderi artık mevcut değil"); }
-    if (deep[1] === "story") { if (storyGroups().some((g) => g.user.uid === id)) openStories(id); else toast("Hikayenin süresi dolmuş"); }
+    if (deep[1] === "post") openPost(id);
+    if (deep[1] === "story") {
+      const there = () => storyGroups().some((g) => g.user.uid === id);
+      (there() ? Promise.resolve() : loadStories()).then(() => (there() ? openStories(id) : toast("Hikayenin süresi dolmuş")));
+    }
     if (deep[1] === "messages") openChat(id);
   }
 }
 window.addEventListener("hashchange", route);
 
 // ---------------------------------------------------------------- HOME (swipe)
-function renderHome() { renderStories(); if (!$("#deck").children.length || !S.deck.length) buildDeck(); }
+function renderHome() {
+  renderStories();
+  if (Date.now() - S.storiesAt > 5 * 60e3) loadStories().then(renderStories);
+  if (!$("#deck").children.length || !S.deck.length) buildDeck();
+}
 
 function storyGroups() {
   const groups = new Map();
   S.stories.forEach((s) => {
-    const owner = S.users[s.uid] || userByName(s.username);
+    const owner = S.users[s.uid];
     if (!owner || isHidden(owner.uid)) return;
     if (s.isCloseFriends && owner.uid !== S.me.uid && !(owner.closeFriends || []).includes(S.me.uid)) return;
     if (!groups.has(owner.uid)) groups.set(owner.uid, { user: owner, items: [] });
@@ -219,19 +307,45 @@ function photosOf(u) {
   const list = [];
   if (safeUrl(u.avatar)) list.push(u.avatar);
   (u.photos || []).forEach((x) => safeUrl(x) && list.push(x));
-  S.posts.filter((p) => !p.isArchived && !postHidden(p) && (p.uid === u.uid || p.username === u.displayName)).forEach((p) => p.imageUrls.forEach((x) => !isVideo(x) && list.push(x)));
+  [...S.posts.values()].filter((p) => !p.isArchived && p.uid === u.uid).forEach((p) => p.imageUrls.forEach((x) => !isVideo(x) && list.push(x)));
   return [...new Set(list)].slice(0, 9).concat(list.length ? [] : [DEFAULT_AVATAR]);
 }
-function buildDeck() {
-  S.deck = candidates();
-  const deck = $("#deck"); deck.innerHTML = "";
-  if (!S.deck.length) {
-    deck.innerHTML = `<div class="empty" style="height:100%"><div class="pulse" style="${bg(avatarOf(S.me))}"></div><b style="color:var(--text)">Yakınında kimse kalmadı</b><span>Filtrelerini genişlet ya da daha sonra tekrar bak.</span><button class="btn" data-action="prefs">Filtreleri aç</button></div>`;
+// People without extra profile photos show pictures from their posts on the card.
+async function needPhotos(u) {
+  if ((u.photos || []).length || u.photosAsked) return;
+  u.photosAsked = true;
+  await api.getPostsBy(u, 6).then(putPosts).catch(() => {});
+}
+async function fillDeck() {
+  for (let n = 0; S.deck.length < 6 && !S.people.done && n < 8; n++) {
+    await morePeople();
+    S.deck.push(...candidates().filter((u) => !S.deck.some((x) => x.uid === u.uid)));
+  }
+  await Promise.all(S.deck.slice(0, 4).map(needPhotos));
+}
+let deckRun = 0;
+async function buildDeck() {
+  const run = ++deckRun, deck = $("#deck");
+  const say = (title, text, btn = "") => {
+    deck.innerHTML = `<div class="empty" style="height:100%"><div class="pulse" style="${bg(avatarOf(S.me))}"></div><b style="color:var(--text)">${title}</b><span>${text}</span>${btn}</div>`;
     $("#deck-actions").style.visibility = "hidden";
+  };
+  S.deck = candidates();
+  if (!S.deck.length) say("Yakınındakiler aranıyor", "");
+  try { await fillDeck(); }
+  catch (e) { console.error(e); if (run === deckRun && !S.deck.length) say("Kartlar yüklenemedi", "İnternet bağlantını kontrol et.", '<button class="btn" data-action="deck-more">Tekrar dene</button>'); }
+  if (run !== deckRun || !S.me) return;
+  if (!S.deck.length) {
+    if (S.people.done) say("Yakınında kimse kalmadı", "Filtrelerini genişlet ya da daha sonra tekrar bak.", '<button class="btn" data-action="prefs">Filtreleri aç</button>');
+    else if (!$('[data-action="deck-more"]', deck)) say("Henüz uygun biri çıkmadı", "Filtrelerine uyanları aramaya devam edebiliriz.", '<button class="btn primary" data-action="deck-more">Aramaya devam et</button><button class="btn" data-action="prefs">Filtreleri aç</button>');
     return;
   }
-  $("#deck-actions").style.visibility = "visible";
-  S.deck.slice(0, 3).reverse().forEach((u) => deck.appendChild(makeCard(u)));
+  deck.innerHTML = ""; $("#deck-actions").style.visibility = "visible";
+  topUpDeck();
+}
+// Keeps three cards on the table; new ones slide in underneath.
+function topUpDeck() {
+  S.deck.slice(0, 3).forEach((u) => { if (!$(`#deck .card[data-uid="${CSS.escape(u.uid)}"]`)) $("#deck").prepend(makeCard(u)); });
   bindTopCard();
 }
 function makeCard(u) {
@@ -307,14 +421,14 @@ function flyOut(card, dir) {
   card.style.pointerEvents = "none";
   setTimeout(() => card.remove(), 400);
   S.deck = S.deck.filter((u) => u.uid !== uid);
-  const next = S.deck[2];
-  if (next && !$(`#deck .card[data-uid="${CSS.escape(next.uid)}"]`)) $("#deck").prepend(makeCard(next));
-  setTimeout(() => { bindTopCard(); if (!S.deck.length) buildDeck(); }, 380);
+  topUpDeck();
+  const more = S.deck.length ? fillDeck().then(topUpDeck).catch((e) => console.warn(e)) : null;
+  setTimeout(() => { bindTopCard(); if (!more) buildDeck(); }, 380);
   doSwipe(uid, dir);
 }
 async function doSwipe(uid, dir) {
   const u = S.users[uid];
-  S.swiped.set(uid, dir); S.history.push(uid);
+  S.swiped.set(uid, dir); S.history.push(uid); keepSwipes();
   try {
     const chatId = await api.swipe(uid, dir, myName(), u.displayName);
     if (chatId) { showMatch(u, chatId); tell(u, "match", "ile eşleştin! 🔥", "#/messages/" + chatId, "match_" + chatId); }
@@ -328,11 +442,12 @@ function swipeButton(dir) {
 async function undo() {
   const uid = S.history.pop();
   if (!uid) return toast("Geri alınacak kaydırma yok");
-  S.swiped.delete(uid);
+  S.swiped.delete(uid); keepSwipes();
   await api.undoSwipe(uid).catch(() => {});
-  const u = S.users[uid]; S.deck.unshift(u);
-  const c = makeCard(u); $("#deck").appendChild(c);
+  const u = S.users[uid];
   if ($("#deck .empty")) { buildDeck(); return; }
+  S.deck.unshift(u);
+  const c = makeCard(u); $("#deck").appendChild(c);
   c.style.transform = "translateY(-30px) scale(.95)"; c.style.opacity = 0;
   requestAnimationFrame(() => { c.style.transition = "all .3s"; c.style.transform = ""; c.style.opacity = 1; });
   bindTopCard();
@@ -436,13 +551,15 @@ async function loadStoryViewers(id) {
   SV.viewers = [];
   const list = await api.getStoryViewers(id).catch(() => null);
   if (currentStory()?.id !== id) return;
+  await needUsers((list || []).map((v) => v.uid));
+  if (currentStory()?.id !== id) return;
   SV.viewers = (list || []).filter((v) => !isHidden(v.uid));
   const rx = [...new Set(SV.viewers.map((v) => v.reaction).filter(Boolean))].slice(0, 3).join("");
   btn.innerHTML = `<span class="material-symbols-outlined">visibility</span>${list ? `${SV.viewers.length} görüntüleme ${esc(rx)}` : "Görüntüleyenler okunamadı"}`;
 }
 function openStoryViewers() {
   openSheet(`${sheetHead("Hikayeni görenler")}
-    <div class="sheet-body" style="padding:4px 0">${SV.viewers.map((v) => userRow(S.users[v.uid] || { uid: v.uid, displayName: v.username }, `<span style="font-size:24px">${esc(v.reaction || "")}</span>`)).join("")
+    <div class="sheet-body" style="padding:4px 0">${SV.viewers.map((v) => userRow(person(v.uid, v.username), `<span style="font-size:24px">${esc(v.reaction || "")}</span>`)).join("")
       || '<div class="empty"><span class="material-symbols-outlined">visibility</span>Henüz kimse görmedi.</div>'}</div>`);
 }
 $("#sv-reply").addEventListener("submit", async (e) => {
@@ -457,7 +574,7 @@ $("#sv-reply").addEventListener("submit", async (e) => {
 
 // ---------------------------------------------------------------- EXPLORE
 let searchTimer;
-$("#search-input").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderExplore, 150); });
+$("#search-input").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderExplore, 300); });
 function postTile(p) {
   const u = p.imageUrls[0]; const multi = p.imageUrls.length > 1; const vid = isVideo(u);
   const media = vid && !/res\.cloudinary\.com/.test(u) ? `<video src="${esc(safeUrl(u))}#t=0.5" muted playsinline preload="metadata"></video>` : "";
@@ -465,27 +582,53 @@ function postTile(p) {
     ${vid ? '<span class="material-symbols-outlined corner filled">movie</span>' : multi ? '<span class="material-symbols-outlined corner filled">filter_none</span>' : ""}
     <div class="hover"><span>♥ ${fmtCount(p.likesCount)}</span></div></div>`;
 }
-function renderExplore() {
-  const q = $("#search-input").value.trim().toLowerCase();
-  const body = $("#explore-body");
-  if (q) {
-    const users = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !isHidden(u.uid) && (u.displayName.toLowerCase().includes(q) || (u.interests || []).some((x) => x.toLowerCase().includes(q)) || u.displayName.toLowerCase().includes(q) || (u.bio || "").toLowerCase().includes(q)));
-    const posts = S.posts.filter((p) => !p.isArchived && !postHidden(p) && [p.caption, p.location, p.musicTitle].some((x) => (x || "").toLowerCase().includes(q)));
-    body.innerHTML = (users.length ? users.map(userRow).join("") : "") +
-      (posts.length ? `<div class="section-title">Gönderiler</div><div class="grid">${posts.map(postTile).join("")}</div>` : "") +
-      (!users.length && !posts.length ? `<div class="empty">Sonuç bulunamadı.</div>` : "");
-    return;
+let exploreRun = 0;
+const canSee = (p) => !!p && !p.isArchived && !postHidden(p);
+async function renderExplore() {
+  const run = ++exploreRun, q = $("#search-input").value.trim(), body = $("#explore-body");
+  if (q) return searchExplore(q, run);
+  if (S.feed.at && Date.now() - S.feed.at > 5 * 60e3) S.feed = newFeed();
+  const f = S.feed, tiles = (ids) => ids.map(post).filter((p) => canSee(p) && p.uid !== S.me.uid).map(postTile).join("");
+  if (!f.ids.length && !f.done) {
+    body.innerHTML = '<div class="spinner"></div>';
+    try { await Promise.all([moreFeed(), S.people.cur == null && !S.people.done ? morePeople().catch(() => {}) : null]); }
+    catch (e) { console.error(e); if (run === exploreRun) body.innerHTML = '<div class="empty">Gönderiler yüklenemedi.<button class="btn" data-action="explore-again">Tekrar dene</button></div>'; return; }
+    if (run !== exploreRun) return;
   }
   const following = new Set(S.me.following || []);
   const suggest = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !following.has(u.uid) && !isHidden(u.uid))
     .sort((a, b) => commonInterests(b).length - commonInterests(a).length).slice(0, 12);
-  const posts = S.posts.filter((p) => !p.isArchived && !postHidden(p) && p.uid !== S.me.uid && p.username !== myName())
-    .map((p) => ({ p, score: p.likesCount + (isVideo(p.imageUrls[0]) ? 15 : 0) - (Date.now() - p.createdAt) / 36e5 / 6 }))
-    .sort((a, b) => b.score - a.score).map((x) => x.p);
-  $("#explore-body").scrollTop = 0;
   body.innerHTML = (suggest.length ? `<div class="section-title">Senin için öneriler</div><div class="matches-strip">${suggest.map((u) =>
-      `<div class="m" data-action="open-profile" data-uid="${esc(u.uid)}"><div class="avatar" style="${bg(avatarOf(u))};width:66px;height:66px;border-radius:50%;border:2px solid var(--border)"></div><span style="max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.displayName)}</span></div>`).join("")}</div>` : "") +
-    (posts.length ? `<div class="grid explore-grid">${posts.map(postTile).join("")}</div>` : `<div class="empty"><span class="material-symbols-outlined">photo_library</span>Henüz keşfedilecek gönderi yok.</div>`);
+      `<div class="m" data-action="open-profile" data-uid="${esc(u.uid)}"><div class="avatar" style="${bg(avatarOf(u))};width:66px;height:66px;border-radius:50%;border:2px solid var(--border)"></div><span style="max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.displayName)}</span></div>`).join("")}</div>` : "")
+    + `<div class="grid explore-grid">${tiles(f.ids)}</div>`;
+  body.scrollTop = 0;
+  const grid = $(".explore-grid", body);
+  const nothing = () => { if (f.done && !grid.children.length && grid.isConnected) grid.outerHTML = '<div class="empty"><span class="material-symbols-outlined">photo_library</span>Henüz keşfedilecek gönderi yok.</div>'; };
+  if (f.done) return nothing();
+  endless(body, async () => {
+    const ids = await moreFeed(); if (!grid.isConnected || S.feed !== f) return false;
+    grid.insertAdjacentHTML("beforeend", tiles(ids)); nothing();
+    return !f.done;
+  });
+}
+async function searchExplore(raw, run) {
+  const tag = raw.startsWith("#") ? fold(raw.slice(1)) : "", text = raw.replace(/^@/, ""), q = fold(text), wanted = searchWords(text);
+  const interest = q.length > 2 && INTERESTS.find((x) => fold(x).includes(q));
+  const draw = (busy) => {
+    const users = tag ? [] : Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !isHidden(u.uid) && [u.displayName, u.bio, ...(u.interests || [])].some((x) => fold(x).includes(q)));
+    const posts = raw.startsWith("@") ? [] : [...S.posts.values()].filter((p) => canSee(p) && (tag ? tagsIn(p.caption).includes(tag)
+      : [p.caption, p.location, p.musicTitle].some((x) => fold(x).includes(q)) || (wanted.length > 1 && wanted.every((w) => (p.ara || []).includes(w))))).sort((a, b) => b.createdAt - a.createdAt);
+    $("#explore-body").innerHTML = users.map((u) => userRow(u)).join("")
+      + (posts.length ? `<div class="section-title">${tag ? esc(raw) : "Gönderiler"}</div><div class="grid">${posts.map(postTile).join("")}</div>` : "")
+      + (busy ? '<div class="spinner"></div>' : !users.length && !posts.length ? '<div class="empty">Sonuç bulunamadı.</div>' : "");
+  };
+  draw(true);
+  const word = [...wanted].sort((a, b) => b.length - a.length)[0];
+  await Promise.all([
+    tag ? null : api.searchUsers(text, interest).then((list) => list.forEach(putUser)),
+    tag ? api.searchPosts("tags", tag).then(putPosts) : word && !raw.startsWith("@") ? api.searchPosts("ara", word).then(putPosts) : null,
+  ].map((x) => x?.catch((e) => console.warn("Arama:", e))));
+  if (run === exploreRun) draw(false);
 }
 function userRow(u, extra = "") {
   const d = distanceKm(S.me, u);
@@ -495,17 +638,43 @@ function userRow(u, extra = "") {
 
 // ---------------------------------------------------------------- REELS
 let reelObserver;
-function renderReels() {
+let reelRun = 0, reelBusy = null;
+async function renderReels() {
   const box = $("#reels");
-  let list = S.posts.filter((p) => !p.isArchived && !postHidden(p) && isVideo(p.imageUrls[0]));
-  if (list.length < 3) list = list.concat(S.posts.filter((p) => !p.isArchived && !postHidden(p) && !isVideo(p.imageUrls[0])));
-  if (box.dataset.sig === list.map((p) => p.id).join()) { playVisibleReel(); return; }
-  box.dataset.sig = list.map((p) => p.id).join();
-  if (!list.length) { box.innerHTML = `<div class="empty" style="height:100%"><span class="material-symbols-outlined">movie</span>Henüz Reels yok. İlk videoyu sen paylaş!</div>`; return; }
-  box.innerHTML = list.map((p) => {
-    const u = postOwner(p); const url = safeUrl(p.imageUrls[0]); const liked = p.likedBy.includes(myName());
-    const following = (S.me.following || []).includes(u.uid);
-    return `<div class="reel" data-id="${esc(p.id)}">
+  if (box.dataset.sig === "ok") return playVisibleReel();
+  await reelBusy;
+  const run = ++reelRun;
+  box.dataset.sig = "ok"; box.innerHTML = '<div class="spinner"></div>'; box.scrollTop = 0;
+  reelObserver?.disconnect();
+  reelObserver = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting || S.view !== "reels") return $("video", en.target)?.pause();
+    playReel(en.target);
+    if ($$(".reel", box).indexOf(en.target) >= $$(".reel", box).length - 3) fillReels();
+  }), { threshold: 0.6 });
+  await fillReels();
+  if (run !== reelRun) return;
+  $(".spinner", box)?.remove();
+  if (!box.children.length) {
+    box.dataset.sig = ""; // look again next time
+    box.innerHTML = `<div class="empty" style="height:100%"><span class="material-symbols-outlined">movie</span>${S.feed.done ? "Henüz Reels yok. İlk videoyu sen paylaş!" : "Reels yüklenemedi."}</div>`;
+  }
+}
+// Adds the next videos from the feed; photos only when there are hardly any videos.
+function fillReels() {
+  return (reelBusy ||= (async () => {
+    const box = $("#reels"), shown = new Set($$(".reel", box).map((x) => x.dataset.id));
+    const next = (video) => S.feed.ids.map(post).filter((p) => canSee(p) && !shown.has(p.id) && isVideo(p.imageUrls[0]) === video);
+    for (let n = 0; n < 6 && next(true).length < 3 && !S.feed.done; n++) await moreFeed();
+    let add = next(true); if (S.feed.done && shown.size + add.length < 3) add = add.concat(next(false));
+    const from = $$(".reel", box).length;
+    box.insertAdjacentHTML("beforeend", add.map(reelHtml).join(""));
+    $$(".reel", box).slice(from).forEach((x) => { reelObserver.observe(x); bindReelTaps(x); });
+  })().catch((e) => console.warn("Reels:", e)).finally(() => { reelBusy = null; }));
+}
+function reelHtml(p) {
+  const u = postOwner(p); const url = safeUrl(p.imageUrls[0]); const liked = iLike(p);
+  const following = (S.me.following || []).includes(u.uid);
+  return `<div class="reel" data-id="${esc(p.id)}">
       ${isVideo(url) ? `<video src="${esc(url)}" loop playsinline muted preload="metadata"></video>` : `<img src="${esc(url)}" alt="" loading="lazy">`}
       <div class="shade"></div><span class="material-symbols-outlined heart-pop">favorite</span>
       <div class="mute"><span class="material-symbols-outlined">volume_off</span></div>
@@ -520,19 +689,13 @@ function renderReels() {
         <div class="who"><div class="avatar" data-action="open-profile" data-uid="${esc(u.uid || "")}" style="${bg(avatarOf(u))}"></div>
           <span data-action="open-profile" data-uid="${esc(u.uid || "")}">${esc(u.displayName)}${verified(u)}</span>
           ${u.uid && u.uid !== S.me.uid && !following ? `<button class="btn" data-action="follow" data-uid="${esc(u.uid)}">Takip et</button>` : ""}</div>
-        ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ""}
+        ${p.caption ? `<div class="cap">${rich(p.caption)}</div>` : ""}
         ${tagsHtml(p, false)}
       </div></div>`;
-  }).join("");
-  reelObserver?.disconnect();
-  reelObserver = new IntersectionObserver((entries) => entries.forEach((en) => {
-    if (en.isIntersecting && S.view === "reels") playReel(en.target); else $("video", en.target)?.pause();
-  }), { threshold: 0.6 });
-  $$(".reel", box).forEach((r) => { reelObserver.observe(r); bindReelTaps(r); });
 }
 let reelsMuted = true;
 // A post's own music replaces the sound of its video.
-const reelMusic = (r) => safeUrl(S.posts.find((p) => p.id === r.dataset.id)?.musicUrl);
+const reelMusic = (r) => safeUrl(post(r.dataset.id)?.musicUrl);
 function playReel(r) {
   const v = $("video", r), url = reelMusic(r);
   if (v) { v.muted = reelsMuted || !!url; v.play().catch(() => {}); }
@@ -567,9 +730,9 @@ function playVisibleReel() {
 
 // ---------------------------------------------------------------- POSTS: like/comment/share/detail
 async function toggleLike(id) {
-  const p = S.posts.find((x) => x.id === id); if (!p) return;
-  const liked = !p.likedBy.includes(myName());
-  p.likedBy = p.likedBy.filter((n) => n !== myName()); if (liked) p.likedBy.push(myName());
+  const p = post(id); if (!p) return;
+  const liked = !iLike(p);
+  p.likedBy = p.likedBy.filter((n) => n !== S.me.uid && n !== myName()); if (liked) p.likedBy.push(S.me.uid);
   p.likesCount = Math.max(0, p.likesCount + (liked ? 1 : -1));
   $$(`[data-action="like"][data-id="${CSS.escape(id)}"]`).forEach((b) => {
     b.classList.toggle("liked", liked);
@@ -578,7 +741,7 @@ async function toggleLike(id) {
   });
   $$(`[data-likes="${CSS.escape(id)}"]`).forEach((el) => (el.textContent = `${p.likesCount} beğenme`));
   try {
-    await api.setLike(id, myName(), liked);
+    await api.setLike(id, liked, myName());
     if (liked) tell(postOwner(p), "like", "gönderini beğendi.", "#/post/" + id, `like_${id}_${S.me.uid}`);
   } catch (e) { toast("Beğeni kaydedilemedi"); }
 }
@@ -592,6 +755,37 @@ async function toggleSave(id) {
   set(on);
   try { await api.setSaved(id, on); toast(on ? "Kaydedildi" : "Kaydedilenlerden çıkarıldı"); if (S.view === "profile" && S.profileTab === "saved") renderProfile(S.profileUid); }
   catch (e) { console.error(e); set(!on); toast("Kaydedilemedi"); }
+}
+// Text people wrote, with #tags and @names you can tap.
+const rich = (text) => tokens(text).map((t) => (typeof t === "string" ? esc(t)
+  : `<a class="tag" data-action="${t.sign === "#" ? "search-tag" : "mention"}" data-q="${esc(t.sign + t.word)}">${t.sign}${esc(t.word)}</a>`)).join("");
+// Tells everyone named in a caption or comment. `skip` already got a notification for it.
+async function tellMentioned(text, where, link, key, skip) {
+  const people = (await Promise.all(mentionsIn(text).map(findByName))).filter((u) => u && u.uid !== skip);
+  new Set(people).forEach((u) => tell(u, "mention", `${where} senden bahsetti: ${text.slice(0, 60)}`, link, `mention_${key}_${u.uid}`));
+}
+// Suggests usernames while typing "@el..." in a field.
+function mentionHelp(input, anchor, where) {
+  const box = document.createElement("div"); box.className = "mention-box hidden"; anchor.insertAdjacentElement(where, box);
+  const typed = () => /(?:^|\s)@([\p{L}\p{N}_.]{1,30})$/u.exec(input.value.slice(0, input.selectionStart))?.[1] || "";
+  const draw = () => {
+    const q = fold(typed()), following = new Set(S.me.following || []);
+    const list = !q ? [] : Object.values(S.users).filter((u) => u.displayName && !/\s/.test(u.displayName) && u.uid !== S.me.uid && !isHidden(u.uid) && fold(u.displayName).startsWith(q))
+      .sort((a, b) => following.has(b.uid) - following.has(a.uid)).slice(0, 5);
+    box.classList.toggle("hidden", !list.length);
+    box.innerHTML = list.map((u) => `<button type="button" data-name="${esc(u.displayName)}"><span class="avatar" style="${bg(avatarOf(u))}"></span>${esc(u.displayName)}</button>`).join("");
+  };
+  let timer;
+  input.addEventListener("input", () => {
+    draw(); clearTimeout(timer); const q = typed();
+    if (q) timer = setTimeout(async () => { (await api.searchUsers(q).catch(() => [])).forEach(putUser); draw(); }, 250);
+  });
+  box.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the keyboard open
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-name]"); if (!b) return;
+    const at = input.selectionStart, before = input.value.slice(0, at).replace(/@[^@\s]*$/, "@" + b.dataset.name + " ");
+    input.value = before + input.value.slice(at); input.focus(); input.setSelectionRange(before.length, before.length); draw();
+  });
 }
 // Location and music line. Tapping a tag searches for it; the play button (only where the
 // post is open on its own) controls the music.
@@ -608,9 +802,11 @@ function mediaEl(u, attrs = "") {
   const url = esc(safeUrl(u));
   return isVideo(u) ? `<video src="${url}" controls playsinline loop ${attrs}></video>` : `<img src="${url}" alt="" loading="lazy" ${attrs}>`;
 }
-function openPost(id) {
-  const p = S.posts.find((x) => x.id === id); if (!p) return;
-  const u = postOwner(p); const liked = p.likedBy.includes(myName());
+async function openPost(id) {
+  await needPosts([id]);
+  const p = post(id);
+  if (!p || postHidden(p) || (p.isArchived && p.uid !== S.me.uid)) return toast("Gönderi artık mevcut değil");
+  const u = postOwner(p); const liked = iLike(p);
   openSheet(`<div class="sheet-head"><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">arrow_back</span></button><span>Gönderi</span><span style="width:40px"></span></div>
     <div class="sheet-body post" style="padding:0">
       <div class="ph"><div class="avatar" style="${bg(avatarOf(u))}"></div><b data-action="open-profile" data-uid="${esc(u.uid || "")}">${esc(u.displayName)}${verified(u)}</b>
@@ -624,40 +820,45 @@ function openPost(id) {
         <button data-action="share" data-id="${esc(p.id)}"><span class="material-symbols-outlined">send</span></button>
         <span style="flex:1"></span>${saveBtn(p.id)}
       </div>
-      <div class="pt"><b data-likes="${esc(p.id)}">${p.likesCount} beğenme</b><br>${p.caption ? `<b>${esc(u.displayName)}</b> ${esc(p.caption)}<br>` : ""}
+      <div class="pt"><b data-likes="${esc(p.id)}">${p.likesCount} beğenme</b><br>${p.caption ? `<b>${esc(u.displayName)}</b> ${rich(p.caption)}<br>` : ""}
         <button class="muted" data-action="comments" data-id="${esc(p.id)}" style="padding:4px 0">Yorumları gör</button><br><small class="muted">${timeAgo(p.createdAt)} önce</small></div>
     </div>`, { full: true });
   if (safeUrl(p.musicUrl)) music.play(p.musicUrl);
   const car = $("#pd-car");
   car?.addEventListener("scroll", () => { const i = Math.round(car.scrollLeft / car.clientWidth); $$("#pd-dots i").forEach((d, k) => d.classList.toggle("on", k === i)); });
-  car?.addEventListener("dblclick", () => { if (!p.likedBy.includes(myName())) toggleLike(p.id); });
+  car?.addEventListener("dblclick", () => { if (!iLike(p)) toggleLike(p.id); });
 }
 async function openComments(id) {
-  const p = S.posts.find((x) => x.id === id); if (!p) return;
+  const p = post(id); if (!p) return;
   const prev = $("#sheet-inner").innerHTML; const wasOpen = $("#sheet").classList.contains("open");
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Yorumlar</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
     <div class="sheet-body" id="cm-list"><div class="spinner"></div></div>
     <form class="composer" id="cm-form"><div class="avatar" style="${bg(avatarOf(S.me))};width:34px;height:34px"></div><div class="box"><input type="text" id="cm-input" placeholder="Yorum ekle..." maxlength="500"><button class="send" type="submit">Paylaş</button></div></form>`);
   $("#sheet").dataset.back = wasOpen && /pd-car/.test(prev) ? id : "";
   const load = async () => {
-    const list = await api.getComments(id).catch(() => []);
-    $("#cm-list").innerHTML = (p.caption ? commentHtml({ username: p.username, text: p.caption, createdAt: p.createdAt }) + '<hr style="border:0;border-top:1px solid var(--border);margin:6px 0">' : "") +
-      (list.filter((c) => !isHidden(c.uid) && !nameHidden(c.username)).length ? list.filter((c) => !isHidden(c.uid) && !nameHidden(c.username)).map(commentHtml).join("") : '<div class="empty" style="padding:20px">Henüz yorum yok. İlk yorumu sen yap.</div>');
+    const all = await api.getComments(id).catch(() => []);
+    await Promise.all([needUsers(all.map((c) => c.uid)), ...[...new Set(all.filter((c) => !c.uid).map((c) => c.username))].map(findByName)]);
+    const list = all.filter((c) => !isHidden(c.uid || S.byName[c.username]?.uid)), box = $("#cm-list"); if (!box) return;
+    box.innerHTML = (p.caption ? commentHtml({ uid: p.uid, username: p.username, text: p.caption, createdAt: p.createdAt }) + '<hr style="border:0;border-top:1px solid var(--border);margin:6px 0">' : "") +
+      (list.map(commentHtml).join("") || '<div class="empty" style="padding:20px">Henüz yorum yok. İlk yorumu sen yap.</div>');
   };
+  mentionHelp($("#cm-input"), $("#cm-form"), "beforebegin");
   await load();
   $("#cm-form").onsubmit = async (e) => {
     e.preventDefault(); const inp = $("#cm-input"); const text = inp.value.trim(); if (!text) return;
     inp.value = "";
-    await api.addComment(id, myName(), text);
+    const cid = await api.addComment(id, myName(), text);
     tell(postOwner(p), "comment", `gönderine yorum yaptı: ${text.slice(0, 40)}`, "#/post/" + id);
+    tellMentioned(text, "bir yorumda", "#/post/" + id, cid, p.uid);
     load();
   };
 }
 function commentHtml(c) {
-  const u = userByName(c.username) || S.users[c.uid] || { displayName: c.username };
-  return `<div class="comment"><div class="avatar" style="${bg(avatarOf(u))}" data-action="open-profile" data-uid="${esc(u.uid || "")}"></div><div><b>${esc(u.displayName)}</b> ${esc(c.text)}<br><small>${timeAgo(c.createdAt)}</small></div></div>`;
+  const u = person(c.uid, c.username);
+  return `<div class="comment"><div class="avatar" style="${bg(avatarOf(u))}" data-action="open-profile" data-uid="${esc(u.uid || "")}"></div><div><b>${esc(u.displayName)}</b> ${rich(c.text)}<br><small>${timeAgo(c.createdAt)}</small></div></div>`;
 }
-function sharePost(id) {
+async function sharePost(id) {
+  await needUsers([...S.chats.slice(0, 40).map((c) => c.users.find((x) => x !== S.me.uid)), ...(S.me.following || []).slice(-60)]);
   const targets = [...S.chats.map((c) => S.users[c.users.find((x) => x !== S.me.uid)]), ...(S.me.following || []).map((u) => S.users[u])]
     .filter(Boolean).filter((u, i, a) => !isHidden(u.uid) && a.findIndex((x) => x.uid === u.uid) === i);
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Gönder</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
@@ -668,8 +869,8 @@ function sharePost(id) {
 }
 
 function postMenu(id) {
-  const p = S.posts.find((x) => x.id === id); if (!p) return;
-  const mine = p.uid === S.me.uid || p.username === myName();
+  const p = post(id); if (!p) return;
+  const mine = p.uid === S.me.uid;
   openSheet(`<div class="sheet-body" style="padding:0">
     ${mine ? `<button class="list-btn" data-action="archive-post" data-id="${esc(id)}"><span class="material-symbols-outlined">inventory_2</span>${p.isArchived ? "Arşivden çıkar" : "Arşivle"}</button>
       <button class="list-btn danger" data-action="delete-post" data-id="${esc(id)}"><span class="material-symbols-outlined">delete</span>Sil</button>` :
@@ -735,19 +936,26 @@ function reportSheet(uid, postId) {
     closeSheet(); toast("Şikayetin alındı, teşekkürler");
   });
 }
-function listBlocked() {
-  const ids = S.me.blocked || [];
-  openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Engellenen hesaplar</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
-    <div class="sheet-body" style="padding:4px 0">${ids.map((i) => S.users[i]).filter(Boolean).map((u) =>
-      `<div class="user-row"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t"><b>${esc(u.displayName)}</b></div><button class="btn" data-action="unblock" data-uid="${esc(u.uid)}">Engeli kaldır</button></div>`).join("")
-      || '<div class="empty">Engellediğin kimse yok.</div>'}</div>`);
+// A sheet with people, loaded forty at a time.
+function peopleSheet(title, ids, empty, row = (u) => userRow(u)) {
+  openSheet(`${sheetHead(title)}<div class="sheet-body" style="padding:4px 0" id="pp-list">${ids.length ? "" : `<div class="empty">${empty}</div>`}</div>`);
+  let at = 0;
+  if (ids.length) endless($("#pp-list"), async (end) => {
+    const part = ids.slice(at, at + 40); at += 40;
+    await needUsers(part);
+    end.insertAdjacentHTML("beforebegin", part.map((i) => S.users[i]).filter(Boolean).map(row).join(""));
+    return at < ids.length;
+  });
 }
+const listBlocked = () => peopleSheet("Engellenen hesaplar", S.me.blocked || [], "Engellediğin kimse yok.", (u) =>
+  `<div class="user-row"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t"><b>${esc(u.displayName)}</b></div><button class="btn" data-action="unblock" data-uid="${esc(u.uid)}">Engeli kaldır</button></div>`);
 async function openReports() {
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Şikayetler</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
     <div class="sheet-body" id="rp-list"><div class="spinner"></div></div>`, { full: true });
   let list;
   try { list = await api.getReports(); } catch (e) { $("#rp-list").innerHTML = `<div class="empty">Şikayetler okunamadı (${esc(e.code || e.message)}).</div>`; return; }
-  const name = (id) => esc(S.users[id]?.displayName || id);
+  await needUsers(list.flatMap((x) => [x.targetId, x.reporterId]));
+  const name = (id) => esc(person(id).displayName);
   $("#rp-list").innerHTML = list.map((r) => `<div style="padding:12px 0;border-bottom:1px solid var(--border);font-size:14px;${r.status !== "open" ? "opacity:.5" : ""}">
       <div class="row" style="justify-content:space-between"><b data-action="open-profile" data-uid="${esc(r.targetId)}" style="cursor:pointer">${name(r.targetId)}</b><small class="muted">${timeAgo(r.createdAt)}</small></div>
       <div style="color:var(--nope);margin:4px 0">${esc(r.reason)}</div>
@@ -760,12 +968,30 @@ async function openReports() {
 }
 
 // ---------------------------------------------------------------- PROFILE
+let profileRun = 0;
 async function renderProfile(uid) {
   S.profileUid = uid;
-  const isMe = uid === S.me.uid;
-  let u = S.users[uid];
-  if (!u) { u = await api.getUser(uid).catch(() => null); if (u) S.users[uid] = u; }
-  if (!u) { $("#profile-body").innerHTML = '<div class="empty">Kullanıcı bulunamadı.</div>'; return; }
+  const run = ++profileRun;
+  if (!(S.fresh[uid] > Date.now() - 60e3)) {
+    // Show what we have at once, then bring it up to date.
+    if (S.users[uid] && S.fresh[uid]) paintProfile(uid); else $("#profile-body").innerHTML = '<div class="spinner"></div>';
+    try {
+      const u = uid === S.me.uid ? S.me : await api.getUser(uid);
+      if (u) {
+        putUser(u);
+        const mine = await api.getPostsBy(u), ids = new Set(mine.map((p) => p.id));
+        S.posts.forEach((p) => p.uid === uid && !ids.has(p.id) && S.posts.delete(p.id));
+        await putPosts(mine);
+      } else { S.gone.add(uid); delete S.users[uid]; }
+      S.fresh[uid] = Date.now();
+    } catch (e) { console.error(e); toast("Profil yüklenemedi"); }
+    if (run !== profileRun || !S.me) return;
+  }
+  paintProfile(uid);
+}
+function paintProfile(uid) {
+  const isMe = uid === S.me.uid, u = S.users[uid];
+  if (!u) { $("#profile-title").textContent = ""; $("#profile-top-actions").innerHTML = ""; $("#profile-back").classList.remove("hidden"); $("#profile-body").innerHTML = '<div class="empty">Kullanıcı bulunamadı.</div>'; return; }
   $("#profile-back").classList.toggle("hidden", isMe);
   $("#profile-title").innerHTML = esc(u.displayName) + verified(u);
   $("#profile-top-actions").innerHTML = isMe
@@ -778,7 +1004,7 @@ async function renderProfile(uid) {
       ${iBlocked ? `<span>Gönderilerini, hikayelerini ve mesajlarını görmüyorsun.</span><button class="btn" data-action="unblock" data-uid="${esc(uid)}">Engeli kaldır</button>` : ""}</div>`;
     return;
   }
-  const posts = S.posts.filter((p) => p.uid === uid || (!p.uid && p.username === u.displayName));
+  const posts = [...S.posts.values()].filter((p) => p.uid === uid).sort((a, b) => b.createdAt - a.createdAt);
   const visible = posts.filter((p) => !p.isArchived);
   const hasStory = storyGroups().some((g) => g.user.uid === uid);
   const following = (S.me.following || []).includes(uid);
@@ -787,9 +1013,7 @@ async function renderProfile(uid) {
   const d = distanceKm(S.me, u); const a = age(u.birthdate);
   let tab = S.profileTab;
   if ((tab === "archive" || tab === "saved") && !isMe) tab = "posts";
-  const open = (p) => !postHidden(p) && (!p.isArchived || postOwner(p).uid === S.me.uid);
-  const tabPosts = tab === "reels" ? visible.filter((p) => isVideo(p.imageUrls[0])) : tab === "archive" ? posts.filter((p) => p.isArchived)
-    : tab === "saved" ? S.posts.filter((p) => open(p) && (S.savedLikes ? p.likedBy.includes(myName()) : S.saved.has(p.id))) : visible;
+  const tabPosts = tab === "reels" ? visible.filter((p) => isVideo(p.imageUrls[0])) : tab === "archive" ? posts.filter((p) => p.isArchived) : visible;
   $("#profile-body").innerHTML = `
     <div class="p-head">
       <div class="ringwrap ${hasStory ? "has" : ""}" ${hasStory ? `data-action="open-story" data-uid="${esc(uid)}"` : ""}><div class="avatar" style="${bg(avatarOf(u))}"></div></div>
@@ -800,7 +1024,7 @@ async function renderProfile(uid) {
       </div>
     </div>
     <div class="p-bio"><b>${esc(u.displayName)}</b>${a ? `<span class="muted"> · ${a}</span>` : ""}${!isMe && d != null ? `<span class="muted"> · ${Math.max(1, Math.round(d))} km</span>` : ""}
-      ${u.bio ? "\n" + esc(u.bio) : ""}${!isMe && followsMe ? '\n<small class="muted">Seni takip ediyor</small>' : ""}</div>
+      ${u.bio ? "\n" + rich(u.bio) : ""}${!isMe && followsMe ? '\n<small class="muted">Seni takip ediyor</small>' : ""}</div>
     ${(u.interests || []).length ? `<div class="chips p-chips">${chipsHtml(u)}</div>` : ""}
     ${(u.photos || []).filter(safeUrl).length ? `<div class="p-photos">${u.photos.filter(safeUrl).map((x) => `<div class="tile" data-action="view-photo" data-url="${esc(x)}" style="${bg(x)}"></div>`).join("")}</div>` : ""}
     <div class="p-actions">
@@ -816,36 +1040,48 @@ async function renderProfile(uid) {
       <button data-action="ptab" data-tab="saved" title="Kaydedilenler" class="${tab === "saved" ? "on" : ""}"><span class="material-symbols-outlined">bookmark</span></button>` : ""}
     </div>
     ${tab === "saved" ? `<div class="chips" style="padding:10px 16px"><button class="chip ${S.savedLikes ? "" : "on"}" data-action="saved-kind">Kaydedilenler</button><button class="chip ${S.savedLikes ? "on" : ""}" data-action="saved-kind" data-likes="1">Beğendiklerim</button></div>` : ""}
-    ${tabPosts.length ? `<div class="grid">${tabPosts.map(postTile).join("")}</div>`
-      : `<div class="empty"><span class="material-symbols-outlined">${{ reels: "movie", saved: "bookmark" }[tab] || "photo_camera"}</span>${isMe && tab === "posts" ? '<b style="color:var(--text)">İlk gönderini paylaş</b><button class="btn primary" data-action="create-post">Paylaş</button>' : tab === "saved" ? (S.savedLikes ? "Henüz bir gönderi beğenmedin." : "Bir gönderideki yer imine dokun, burada toplansın. Bunu yalnızca sen görürsün.") : "Henüz gönderi yok"}</div>`}`;
+    ${tab === "saved" ? '<div class="grid" id="saved-grid"></div>' : tabPosts.length ? `<div class="grid">${tabPosts.map(postTile).join("")}</div>`
+      : `<div class="empty"><span class="material-symbols-outlined">${tab === "reels" ? "movie" : "photo_camera"}</span>${isMe && tab === "posts" ? '<b style="color:var(--text)">İlk gönderini paylaş</b><button class="btn primary" data-action="create-post">Paylaş</button>' : "Henüz gönderi yok"}</div>`}`;
+  if (tab === "saved") fillSaved();
+}
+function fillSaved() {
+  const grid = $("#saved-grid"), ids = [...S.saved].reverse(); let at = 0, after = null;
+  const next = async () => {
+    if (S.savedLikes) { const page = await api.getLikedPosts(after); after = page.after; await putPosts(page.posts); return [page.posts, !page.done]; }
+    const part = ids.slice(at, at + 30); at += 30; await needPosts(part); return [part.map(post).filter(Boolean), at < ids.length];
+  };
+  endless($("#profile-body"), async () => {
+    const [list, more] = await next(); if (!grid.isConnected) return false;
+    grid.insertAdjacentHTML("beforeend", list.filter((p) => !postHidden(p) && (!p.isArchived || p.uid === S.me.uid)).map(postTile).join(""));
+    if (!more && !grid.children.length) grid.outerHTML = `<div class="empty"><span class="material-symbols-outlined">bookmark</span>${S.savedLikes ? "Henüz bir gönderi beğenmedin." : "Bir gönderideki yer imine dokun, burada toplansın. Bunu yalnızca sen görürsün."}</div>`;
+    return more;
+  });
 }
 async function toggleFollow(uid, btn) {
   const on = !(S.me.following || []).includes(uid);
   S.me.following = (S.me.following || []).filter((x) => x !== uid); if (on) S.me.following.push(uid);
-  const t = S.users[uid]; t.followers = (t.followers || []).filter((x) => x !== S.me.uid); if (on) t.followers.push(S.me.uid);
+  await needUsers([uid]);
+  const t = S.users[uid]; if (!t) return; t.followers = (t.followers || []).filter((x) => x !== S.me.uid); if (on) t.followers.push(S.me.uid);
   if (btn && btn.closest(".reel")) btn.remove();
   if (S.view === "profile") renderProfile(S.profileUid);
   try { await api.setFollow(uid, on); if (on) tell(t, "follow", "seni takip etmeye başladı.", "#/profile/" + S.me.uid, `follow_${uid}_${S.me.uid}`); }
   catch (e) { toast("İşlem başarısız"); }
 }
-function listFollow(uid, kind) {
-  const u = S.users[uid];
-  const ids = u?.[kind] || [];
-  openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>${kind === "followers" ? "Takipçiler" : "Takip edilenler"}</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
-    <div class="sheet-body" style="padding:4px 0">${ids.map((i) => S.users[i]).filter(Boolean).map((x) => userRow(x)).join("") || '<div class="empty">Kimse yok.</div>'}</div>`);
-}
+const listFollow = (uid, kind) => peopleSheet(kind === "followers" ? "Takipçiler" : "Takip edilenler", S.users[uid]?.[kind] || [], "Kimse yok.");
 
 // ---------------------------------------------------------------- MESSAGES
 let unsubChats, unsubMsgs, unsubChat, unsubNoti;
 const otherOf = (c) => {
   const i = c.users.findIndex((x) => x !== S.me.uid);
-  return S.users[c.users[i]] || { uid: c.users[i], displayName: c.userNames?.[i] || "Kullanıcı" };
+  return person(c.users[i], c.userNames?.[i]);
 };
 const unread = (c) => c.lastSenderId && c.lastSenderId !== S.me.uid && !(c.seenBy || []).includes(S.me.uid);
 function watchChats() {
   unsubChats?.();
-  unsubChats = api.watchChats((chats) => {
+  unsubChats = api.watchChats(async (chats) => {
     S.chats = chats;
+    await needUsers(chats.slice(0, 60).map((c) => c.users.find((x) => x !== S.me.uid)));
+    if (S.chats !== chats || !S.me) return; // a newer list arrived meanwhile
     $("#msg-dot").classList.toggle("hidden", !chats.some((c) => unread(c) && !isHidden(otherOf(c).uid)));
     if (S.view === "messages") renderMessages();
   });
@@ -870,13 +1106,15 @@ async function renderMessages() {
       return `<div class="user-row chat-row ${n ? "new" : ""}" data-action="open-chat" data-id="${esc(c.id)}"><div class="avatar" style="${bg(avatarOf(o))}"></div>
         <div class="t"><b>${esc(o.displayName)}${verified(o)}</b><small>${typing ? "yazıyor..." : esc((c.lastSenderId === S.me.uid ? "Sen: " : "") + previewText(c.lastMessage || ""))} · ${timeAgo(c.updatedAt)}</small></div>
         ${n ? '<i class="unread"></i>' : ""}</div>`; }).join("") || '<div class="empty" style="padding:20px">Henüz mesaj yok.</div>'}`;
+  const box = $("#notes");
   const notes = await api.getNotes().catch(() => []);
-  const seen = new Set(); const box = $("#notes"); if (!box) return;
+  await needUsers(notes.map((n) => n.uid));
+  const seen = new Set(); if (!box.isConnected || !S.me) return;
   const mine = notes.find((n) => n.uid === S.me.uid);
   if (mine) $(".bubble", box.firstElementChild).textContent = mine.text;
   notes.forEach((n) => {
     if (n.uid === S.me.uid || seen.has(n.uid) || isHidden(n.uid)) return; seen.add(n.uid);
-    const u = S.users[n.uid] || userByName(n.username); if (!u) return;
+    const u = S.users[n.uid]; if (!u) return;
     box.insertAdjacentHTML("beforeend", `<div class="note" data-action="open-profile" data-uid="${esc(u.uid)}"><div class="bubble">${esc(n.text)}</div><div class="avatar" style="${bg(avatarOf(u))}"></div><span>${esc(u.displayName)}</span></div>`);
   });
 }
@@ -895,10 +1133,10 @@ async function openChat(chatId) {
     $("#chat-avatar").setAttribute("style", bg(avatarOf(o)) + ";width:34px;height:34px");
     $("#chat-name").innerHTML = esc(o.displayName) + verified(o);
     $("#chat-who").dataset.uid = o.uid; $("#chat-more").dataset.uid = o.uid;
-    const blocked = isHidden(o.uid);
+    const blocked = isHidden(o.uid) || !!o.gone;
     $("#composer").classList.toggle("hidden", blocked);
     $("#chat-blocked").classList.toggle("hidden", !blocked);
-    if (blocked) $("#chat-blocked").innerHTML = (S.me.blocked || []).includes(o.uid)
+    if (blocked) $("#chat-blocked").innerHTML = o.gone ? "Bu hesap silinmiş." : (S.me.blocked || []).includes(o.uid)
       ? `Bu hesabı engelledin. <button class="btn" data-action="unblock" data-uid="${esc(o.uid)}">Engeli kaldır</button>`
       : "Bu kişiye artık mesaj gönderemezsin.";
     const typing = cc.typing && Date.now() - (cc.typing[o.uid] || 0) < 4000;
@@ -910,13 +1148,24 @@ async function openChat(chatId) {
   $("#msgs").innerHTML = '<div class="spinner"></div>';
   $("#chat").classList.add("open");
   unsubChat?.(); unsubMsgs?.();
-  unsubChat = api.watchChat(chatId, (cc) => { paint(cc); if (unread(cc)) api.markSeen(chatId); });
-  unsubMsgs = api.watchMessages(chatId, renderMsgs);
+  unsubChat = api.watchChat(chatId, async (cc) => { await needUsers(cc.users); if (S.chatId !== chatId) return; paint(cc); if (unread(cc)) api.markSeen(chatId); });
+  S.msgCount = 40;
+  unsubMsgs = api.watchMessages(chatId, S.msgCount, renderMsgs);
   api.markSeen(chatId);
 }
+// Scrolling to the top brings the forty messages before.
+$("#msgs").addEventListener("scroll", (e) => {
+  if (!S.chatId || e.target.scrollTop > 120 || S.msgs.length < S.msgCount) return;
+  S.msgCount = S.msgs.length + 40;
+  const stop = unsubMsgs; unsubMsgs = api.watchMessages(S.chatId, S.msgCount, renderMsgs); stop?.();
+});
+const sharedPost = (m) => ((m.text || "").startsWith("[GONDERI] ") ? m.text.slice(10).trim() : "");
 function renderMsgs(msgs) {
+  const older = S.msgs.length && msgs.length && msgs[0].id !== S.msgs[0].id;
   S.msgs = msgs;
-  const box = $("#msgs");
+  const box = $("#msgs"), fromEnd = box.scrollHeight - box.scrollTop;
+  const shared = msgs.map(sharedPost).filter((id) => id && !S.posts.has(id) && !S.noPost.has(id));
+  if (shared.length) needPosts(shared).then(() => { if (S.msgs === msgs) renderMsgs(msgs); });
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const o = S.chatMeta ? otherOf(S.chatMeta) : null;
   if (!msgs.length) {
@@ -937,6 +1186,7 @@ function renderMsgs(msgs) {
   S.lastMsgMine = msgs[msgs.length - 1].senderId === S.me.uid;
   paintSeen();
   if (atBottom || box.dataset.chat !== S.chatId) box.scrollTop = box.scrollHeight;
+  else if (older) box.scrollTop = box.scrollHeight - fromEnd; // stay where the reader was
   box.dataset.chat = S.chatId;
 }
 function paintSeen() {
@@ -951,8 +1201,8 @@ function msgHtml(m, mine) {
   if (t.startsWith("[PAYLAŞIM] ")) return `<div class="${cls} media">${mediaEl(t.slice(11))}</div>`;
   if (t.startsWith("[SES] ")) return `<button class="${cls} vp" data-action="voice" data-voice="${esc(m.id)}" data-src="${esc(safeUrl(t.slice(6)))}" data-dur="${+m.dur || 0}"><span class="material-symbols-outlined filled vp-icon">play_arrow</span><span class="vp-bar"><i></i></span><span class="vp-time"></span></button>`;
   if (t.startsWith("[GONDERI] ")) {
-    const p = S.posts.find((x) => x.id === t.slice(10).trim());
-    if (!p) return `<div class="${cls}"><i>Gönderi artık mevcut değil</i></div>`;
+    const id = sharedPost(m), p = post(id);
+    if (!p) return `<div class="${cls}"><i>${S.noPost.has(id) ? "Gönderi artık mevcut değil" : "Gönderi yükleniyor..."}</i></div>`;
     const u = postOwner(p);
     return `<div class="${cls} media" data-action="open-post" data-id="${esc(p.id)}" style="background:var(--surface-2);cursor:pointer;width:220px">
       <div class="row" style="padding:8px 10px;font-size:13px;font-weight:600"><div class="avatar" style="${bg(avatarOf(u))};width:24px;height:24px"></div>${esc(u.displayName)}</div>
@@ -1062,20 +1312,26 @@ async function sendToChat(chatId, text, preview, extra) {
   } catch (e) { toast("Mesaj gönderilemedi"); }
 }
 async function messageUser(uid) {
-  const u = S.users[uid];
+  await needUsers([uid]);
+  const u = S.users[uid]; if (!u) return toast("Kullanıcı bulunamadı");
   const cid = await api.getOrCreateChat(uid, myName(), u.displayName);
   closeSheet(); go("messages"); openChat(cid);
 }
 function newMessageSheet() {
-  const people = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !isHidden(u.uid));
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Yeni mesaj</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
     <div style="padding:10px 14px"><label class="search"><span class="material-symbols-outlined muted" style="font-size:20px">search</span><input id="nm-q" placeholder="Kişi ara"></label></div>
     <div class="sheet-body" style="padding:0" id="nm-list"></div>`);
   const paint = () => {
-    const q = $("#nm-q").value.trim().toLowerCase();
-    $("#nm-list").innerHTML = people.filter((u) => u.displayName.toLowerCase().includes(q)).map((u) => userRow(u).replace('data-action="open-profile"', 'data-action="message"')).join("") || '<div class="empty">Kimse bulunamadı.</div>';
+    if (!$("#nm-q")) return;
+    const q = fold($("#nm-q").value.trim()), known = new Set([...(S.me.following || []), ...S.chats.flatMap((c) => c.users)]);
+    $("#nm-list").innerHTML = Object.values(S.users).filter((u) => u.displayName && u.uid !== S.me.uid && !isHidden(u.uid) && (q ? fold(u.displayName).includes(q) : known.has(u.uid))).map((u) => userRow(u).replace('data-action="open-profile"', 'data-action="message"')).join("") || `<div class="empty">${q ? "Kimse bulunamadı." : "Mesaj atmak istediğin kişinin adını yaz."}</div>`;
   };
-  $("#nm-q").addEventListener("input", paint); paint();
+  let timer;
+  $("#nm-q").addEventListener("input", () => {
+    paint(); clearTimeout(timer); const q = $("#nm-q").value.trim();
+    if (q) timer = setTimeout(async () => { (await api.searchUsers(q).catch(() => [])).forEach(putUser); paint(); }, 300);
+  });
+  paint(); needUsers((S.me.following || []).slice(-60)).then(paint);
 }
 
 // ---------------------------------------------------------------- NOTIFICATIONS
@@ -1084,7 +1340,7 @@ function watchNotifications() {
   let known = null;
   unsubNoti = api.watchNotifications(myName(), (list) => {
     // Works without the push server too, as long as the app is open in the background.
-    if (known && document.hidden && pushWanted()) list.filter((n) => !known.has(n.id) && !nameHidden(n.from)).forEach(showLocal);
+    if (known && document.hidden && pushWanted()) list.filter((n) => !known.has(n.id) && !isHidden(n.fromUid)).forEach(showLocal);
     known = new Set(list.map((n) => n.id));
     S.notifications = list;
     $("#noti-dot").classList.toggle("hidden", !list.some((n) => n.createdAt > S.notiSeenAt));
@@ -1114,7 +1370,7 @@ function pushSettings() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const ok = "Notification" in window && "serviceWorker" in navigator;
   openSheet(`${sheetHead("Telefon bildirimleri")}<div class="sheet-body">
-    ${ok ? `<div class="row" style="justify-content:space-between"><div><b>Bildirimleri aç</b><br><small class="muted">Yeni mesaj, eşleşme, beğeni, yorum, takip ve hikaye tepkileri</small></div><label class="switch"><input type="checkbox" id="ps-on" ${pushWanted() ? "checked" : ""}><span></span></label></div>`
+    ${ok ? `<div class="row" style="justify-content:space-between"><div><b>Bildirimleri aç</b><br><small class="muted">Yeni mesaj, eşleşme, beğeni, yorum, etiketleme, takip ve hikaye tepkileri</small></div><label class="switch"><input type="checkbox" id="ps-on" ${pushWanted() ? "checked" : ""}><span></span></label></div>`
       : `<div class="empty" style="padding:10px"><span class="material-symbols-outlined">notifications_off</span>${ios && !standalone ? "iPhone'da bildirim almak için önce uygulamayı ana ekrana ekle: Safari'de Paylaş düğmesi, ardından “Ana Ekrana Ekle”. Sonra Swinder'ı oradan aç." : "Bu tarayıcı bildirimleri desteklemiyor."}</div>`}</div>`);
   if (ok) $("#ps-on").onchange = async (e) => {
     const el = e.target; el.disabled = true;
@@ -1127,12 +1383,14 @@ navigator.serviceWorker?.addEventListener("message", (e) => {
   closeStoriesIfOpen(); $("#sheet").dataset.back = ""; closeSheet();
   if (location.hash === e.data.link) route(); else location.hash = e.data.link;
 });
-function openNotifications() {
+async function openNotifications() {
+  const list = S.notifications.filter((n) => !isHidden(n.fromUid)).slice(0, 60);
+  await needUsers(list.map((n) => n.fromUid));
   S.notiSeenAt = Date.now(); localStorage.setItem("swinder_noti_seen", S.notiSeenAt); $("#noti-dot").classList.add("hidden");
   openSheet(`<div class="sheet-head"><span style="width:40px"></span><span>Bildirimler</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>
-    <div class="sheet-body" style="padding:4px 0">${pushWanted() ? "" : `<button class="list-btn" data-action="push-settings"><span class="material-symbols-outlined" style="color:var(--gold)">notifications_active</span>Telefonuna da bildirim gelsin</button>`}${S.notifications.filter((n) => !nameHidden(n.from)).slice(0, 60).map((n) => {
-      const u = userByName(n.from) || { displayName: n.from };
-      return `<div class="user-row" data-action="${n.link ? "open-link" : "open-profile"}" data-link="${esc(n.link || "")}" data-uid="${esc(u.uid || "")}"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t" style="font-size:14px"><b style="display:inline">${esc(n.from)}</b> ${esc(n.text)} <span class="muted">${timeAgo(n.createdAt)}</span></div></div>`;
+    <div class="sheet-body" style="padding:4px 0">${pushWanted() ? "" : `<button class="list-btn" data-action="push-settings"><span class="material-symbols-outlined" style="color:var(--gold)">notifications_active</span>Telefonuna da bildirim gelsin</button>`}${list.map((n) => {
+      const u = person(n.fromUid, n.from);
+      return `<div class="user-row" data-action="${n.link ? "open-link" : "open-profile"}" data-link="${esc(n.link || "")}" data-uid="${esc(u.uid || "")}"><div class="avatar" style="${bg(avatarOf(u))}"></div><div class="t" style="font-size:14px"><b style="display:inline">${esc(u.displayName)}</b> ${esc(n.text)} <span class="muted">${timeAgo(n.createdAt)}</span></div></div>`;
     }).join("") || '<div class="empty"><span class="material-symbols-outlined">notifications</span>Henüz bildirim yok.</div>'}</div>`);
 }
 
@@ -1159,14 +1417,15 @@ function openCreate(mode = "post") {
     const multi = m === "post";
     body.innerHTML = `<label class="picker"><span class="material-symbols-outlined" style="font-size:42px">add_photo_alternate</span>${multi ? "Fotoğraf veya video seç (birden fazla olabilir)" : "Fotoğraf veya video seç"}<input type="file" id="cr-files" accept="image/*,video/*" ${multi ? "multiple" : ""} hidden></label>
       <div class="upload-preview" id="cr-prev"></div>
-      ${multi ? `<textarea class="field" id="cr-cap" maxlength="2200" placeholder="Açıklama yaz..."></textarea>
+      ${multi ? `<textarea class="field" id="cr-cap" maxlength="2200" placeholder="Açıklama yaz... #konu ve @kişi ekleyebilirsin"></textarea>
         <div class="tag-field"><span class="material-symbols-outlined">location_on</span><input class="field" id="cr-loc" maxlength="60" list="cr-locs" placeholder="Konum ekle"></div>
-        <datalist id="cr-locs">${[...new Set(S.posts.map((p) => p.location).filter(Boolean).concat(CITIES))].slice(0, 60).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+        <datalist id="cr-locs">${[...new Set([...S.posts.values()].map((p) => p.location).filter(Boolean).concat(CITIES))].slice(0, 60).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
         <div class="tag-field"><span class="material-symbols-outlined">music_note</span><input class="field" id="cr-mus" maxlength="80" placeholder="Müzik: şarkı adı - sanatçı">
           <label class="btn" id="cr-mus-l"><span id="cr-mus-s">Ses ekle</span><input type="file" id="cr-mus-f" accept="audio/*,.mp3,.m4a" hidden></label></div>` :
         `<div class="row" style="justify-content:space-between;margin-bottom:14px"><div><b style="color:#2ecc71">Yakın arkadaşlar</b><br><small class="muted">Sadece yakın arkadaşların görsün</small></div><label class="switch"><input type="checkbox" id="cr-cf"><span></span></label></div>`}
       <button class="btn primary block" id="cr-go">Paylaş</button>`;
     let files = [], song = null;
+    if (multi) mentionHelp($("#cr-cap"), $("#cr-cap"), "afterend");
     if (multi) $("#cr-mus-f").onchange = (e) => {
       song = e.target.files[0] || null;
       $("#cr-mus-s").textContent = song ? "✓ Eklendi" : "Ses ekle";
@@ -1180,25 +1439,24 @@ function openCreate(mode = "post") {
       if (!files.length) return toast("Önce bir dosya seç");
       const urls = [];
       for (const f of files) urls.push(await uploadFile(f));
-      if (multi) await api.createPost({
-        urls, caption: $("#cr-cap").value.trim(), username: myName(), location: $("#cr-loc").value.trim(),
+      const caption = $("#cr-cap")?.value.trim() || ""; let id;
+      if (multi) id = await api.createPost({
+        urls, caption, username: myName(), location: $("#cr-loc").value.trim(),
         musicTitle: $("#cr-mus").value.trim(), musicUrl: song ? await uploadFile(song) : "",
       });
       else await api.addStory(urls[0], myName(), $("#cr-cf").checked);
       closeSheet(); toast(multi ? "Gönderi paylaşıldı" : "Hikaye paylaşıldı");
-      await reloadContent();
+      if (multi) {
+        await needPosts([id]); S.feed.ids.unshift(id); $("#reels").dataset.sig = "";
+        tellMentioned(caption, "bir gönderide", "#/post/" + id, id);
+      } else await loadStories();
+      route();
       if (multi) { S.profileTab = isVideo(urls[0]) ? "reels" : "posts"; go("profile"); }
     });
   };
   $$(".seg button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   setMode(mode);
 }
-async function reloadContent() {
-  [S.posts, S.stories] = await Promise.all([api.getPosts(), api.getStories()]);
-  $("#reels").dataset.sig = "";
-  route();
-}
-
 // ---------------------------------------------------------------- SETTINGS / EDIT / PREFS
 function openSettings() {
   openSheet(`<div class="sheet-body" style="padding:0">
@@ -1209,8 +1467,37 @@ function openSettings() {
     ${S.auth?.isAdmin ? '<button class="list-btn" data-action="reports"><span class="material-symbols-outlined" style="color:var(--gold)">shield_person</span>Şikayetler (yönetici)</button>' : ""}
     <button class="list-btn" data-action="list-close-friends"><span class="material-symbols-outlined" style="color:#2ecc71">stars</span>Yakın arkadaşlar</button>
     ${api.reset ? '<button class="list-btn" data-action="demo-reset"><span class="material-symbols-outlined">restart_alt</span>Demo verilerini sıfırla</button><button class="list-btn" data-action="demo-exit"><span class="material-symbols-outlined">cloud</span>Gerçek hesaba geç</button>' : ""}
+    ${S.auth?.isAdmin ? '<button class="list-btn" data-action="migrate"><span class="material-symbols-outlined" style="color:var(--gold)">sync</span>Eski kayıtları güncelle (yönetici)</button>' : ""}
+    <button class="list-btn danger" data-action="delete-account"><span class="material-symbols-outlined">delete_forever</span>Hesabımı sil</button>
     <button class="list-btn danger" data-action="logout"><span class="material-symbols-outlined">logout</span>Çıkış yap</button>
     <button class="list-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span>Kapat</button></div>`);
+}
+function deleteAccountSheet() {
+  openSheet(`${sheetHead("Hesabımı sil")}<div class="sheet-body">
+    <p style="margin-bottom:10px"><b>Bu işlem geri alınamaz.</b></p>
+    <p class="muted" style="font-size:14px;margin-bottom:14px">Profilin, gönderilerin, hikayelerin, yorumların, beğenilerin, eşleşmelerin ve gönderdiğin mesajlar silinir. Karşı taraf sohbette "${DELETED}" görür.</p>
+    <form id="da-form"><input class="field" id="da-pass" type="password" placeholder="Onaylamak için şifreni yaz" autocomplete="current-password" required>
+      <button class="btn block" id="da-go" type="submit" style="background:var(--nope);color:#fff">Hesabımı kalıcı olarak sil</button></form></div>`);
+  $("#da-form").onsubmit = (e) => {
+    e.preventDefault();
+    const btn = $("#da-go"), pass = $("#da-pass").value;
+    if (!confirm("Hesabın ve bütün içeriğin silinsin mi?")) return;
+    busy(btn, "Siliniyor...", async () => {
+      try { await api.deleteAccount(pass, (step) => { btn.textContent = step; }); }
+      catch (err) { throw new Error({ "auth/invalid-credential": "Şifre hatalı.", "auth/wrong-password": "Şifre hatalı.", "auth/too-many-requests": "Çok fazla deneme yapıldı. Biraz sonra tekrar dene." }[err.code] || `Hesap silinemedi, tekrar dene. (${err.code || err.message})`); }
+      Object.keys(localStorage).filter((k) => /^swinder_(?!demo)/.test(k)).forEach((k) => localStorage.removeItem(k));
+      sessionStorage.setItem("swinder_msg", "Hesabın silindi."); location.hash = ""; location.reload();
+    });
+  };
+}
+function migrateSheet() {
+  openSheet(`${sheetHead("Eski kayıtları güncelle")}<div class="sheet-body">
+    <p class="muted" style="font-size:14px;margin-bottom:14px">Eski gönderi, yorum ve beğenileri kullanıcı adı yerine hesaba bağlar, herkesin kullanıcı adını kendisine ayırır. Aynı adı kullanan hesaplardan yeni olanın adının sonuna sayı eklenir. Bir kez yeterli; tekrar çalıştırmak zarar vermez.</p>
+    <button class="btn primary block" id="mg-go">Başlat</button><div id="mg-out" style="margin-top:14px;font-size:14px"></div></div>`);
+  $("#mg-go").onclick = (e) => { const btn = e.currentTarget; busy(btn, "Başlıyor...", async () => {
+    const out = $("#mg-out"), x = await api.migrateAll((step) => { btn.textContent = step; });
+    out.innerHTML = `<b>Tamamlandı.</b><br>${x.names} kullanıcı adı, ${x.posts} gönderi, ${x.comments} yorum güncellendi.${x.renamed.length ? `<br><br>Adı değişen hesaplar:<br>${x.renamed.map(([a, b]) => `${esc(a)} → ${esc(b)}`).join("<br>")}` : ""}`;
+  }); };
 }
 function editProfile() {
   const m = S.me;
@@ -1258,16 +1545,18 @@ function editProfile() {
     }, () => { toast("Konum izni verilmedi"); res(); }, { timeout: 10000 });
   }));
   $("#ep-save").onclick = (e) => busy(e.currentTarget, "...", async () => {
-    const name = $("#ep-name").value.trim();
-    if (!name) return toast("Kullanıcı adı boş olamaz");
-    if (name !== m.displayName && S.byName[name]) return toast("Bu kullanıcı adı alınmış");
+    const typed = $("#ep-name").value.trim(), name = typed === m.displayName ? typed : nameKey(typed);
+    if (name !== m.displayName) {
+      if (!NAME_RULE.test(name)) return toast(NAME_HELP);
+      const u = await api.findUser(name); if (u && u.uid !== m.uid) return toast("Bu kullanıcı adı alınmış");
+    }
     const interests = $$("#ep-interests .chip.on").map((c) => c.dataset.v).slice(0, 8);
     const fields = { displayName: name, bio: $("#ep-bio").value.trim(), birthdate: $("#ep-birth").value, gender, interests };
     if (file) fields.avatar = await uploadFile(file, { maxSide: 800 });
     const urls = [];
     for (const ph of photos) urls.push(ph.url || await uploadFile(ph.file, { maxSide: 1200 }));
     fields.photos = urls;
-    await api.updateMe(fields);
+    await api.updateMe(fields, m.displayName);
     delete S.byName[m.displayName]; Object.assign(S.me, fields); S.byName[name] = S.me;
     paintNavAvatar(); closeSheet(); toast("Profil güncellendi"); route();
   });
@@ -1301,6 +1590,16 @@ function openPrefs() {
   });
 }
 
+const NAME_HELP = "Kullanıcı adı 3-30 karakter olmalı (küçük harf, rakam, nokta, alt çizgi)";
+// Once per device: reserve my username and link what I shared before accounts had one.
+async function linkAccount() {
+  const key = "swinder_linked_" + S.me.uid;
+  if (localStorage.getItem(key) === myName()) return;
+  const res = await api.adoptMine(myName());
+  if (res === "ok") localStorage.setItem(key, myName());
+  if (res === "taken") { editProfile(); toast("Kullanıcı adın başka bir hesaba ayrılmış. Lütfen yeni bir ad seç."); $("#ep-name").select(); }
+}
+
 // ---------------------------------------------------------------- sheet
 const sheetHead = (title) => `<div class="sheet-head"><span style="width:40px"></span><span>${title}</span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div>`;
 function openSheet(html, { full = false, center = false } = {}) {
@@ -1323,6 +1622,9 @@ $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") clos
 const ACTIONS = {
   create: () => openCreate("post"), "create-post": () => openCreate("post"), "create-story": () => openCreate("story"), "add-note": () => openCreate("note"),
   notifications: openNotifications, prefs: openPrefs, settings: openSettings, "edit-profile": editProfile,
+  "deck-more": buildDeck, "explore-again": renderExplore,
+  mention: async (el) => { const u = await findByName(el.dataset.q.slice(1)); if (u) ACTIONS["open-profile"]({ dataset: { uid: u.uid } }); else toast("Bu kullanıcı bulunamadı"); },
+  "delete-account": deleteAccountSheet, migrate: migrateSheet,
   undo, "card-profile": () => { const c = $("#deck").lastElementChild; if (c?.dataset.uid) go("profile", c.dataset.uid); },
   "open-story": (el) => openStories(el.dataset.uid), "close-story": closeStories, "story-prev": () => storyStep(-1), "story-next": () => storyStep(1),
   "story-react": (el) => reactToStory(el.dataset.e), "story-viewers": openStoryViewers,
@@ -1339,13 +1641,13 @@ const ACTIONS = {
   share: (el) => sharePost(el.dataset.id), "post-menu": (el) => postMenu(el.dataset.id),
   "send-post": async (el) => {
     el.disabled = true; el.textContent = "Gönderildi";
-    const u = S.users[el.dataset.uid]; const cid = await api.getOrCreateChat(u.uid, myName(), u.displayName);
+    const u = person(el.dataset.uid); const cid = await api.getOrCreateChat(u.uid, myName(), u.displayName);
     await sendToChat(cid, "[GONDERI] " + el.dataset.id, "📎 Gönderi paylaştı");
   },
   "copy-link": (el) => { navigator.clipboard?.writeText(location.origin + location.pathname + "#/post/" + el.dataset.id); toast("Bağlantı kopyalandı"); closeSheet(); },
   "copy-profile": () => { navigator.clipboard?.writeText(location.origin + location.pathname + "#/profile/" + S.me.uid); toast("Profil bağlantısı kopyalandı"); },
-  "archive-post": async (el) => { const p = S.posts.find((x) => x.id === el.dataset.id); await api.setArchived(p.id, !p.isArchived); p.isArchived = !p.isArchived; $("#sheet").dataset.back = ""; closeSheet(); toast(p.isArchived ? "Arşivlendi" : "Profile geri eklendi"); route(); },
-  "delete-post": async (el) => { if (!confirm("Bu gönderi silinsin mi?")) return; await api.deletePost(el.dataset.id); S.posts = S.posts.filter((x) => x.id !== el.dataset.id); $("#sheet").dataset.back = ""; closeSheet(); toast("Silindi"); $("#reels").dataset.sig = ""; route(); },
+  "archive-post": async (el) => { const p = post(el.dataset.id); await api.setArchived(p.id, !p.isArchived); p.isArchived = !p.isArchived; $("#sheet").dataset.back = ""; closeSheet(); toast(p.isArchived ? "Arşivlendi" : "Profile geri eklendi"); route(); },
+  "delete-post": async (el) => { if (!confirm("Bu gönderi silinsin mi?")) return; await api.deletePost(el.dataset.id); S.posts.delete(el.dataset.id); S.feed.ids = S.feed.ids.filter((x) => x !== el.dataset.id); $("#sheet").dataset.back = ""; closeSheet(); toast("Silindi"); $("#reels").dataset.sig = ""; route(); },
   "open-profile": (el) => { if (!el.dataset.uid) return; $("#sheet").dataset.back = ""; closeSheet(); closeStoriesIfOpen(); go("profile", el.dataset.uid); },
   back: () => history.length > 1 ? history.back() : go("home"),
   follow: (el) => toggleFollow(el.dataset.uid, el), message: (el) => messageUser(el.dataset.uid),
@@ -1359,7 +1661,7 @@ const ACTIONS = {
   "report-status": async (el) => { await api.setReportStatus(el.dataset.id, el.dataset.status); toast("Güncellendi"); openReports(); },
   "view-photo": (el) => openSheet(`<div class="sheet-head"><span style="width:40px"></span><span></span><button class="icon-btn" data-action="close-sheet"><span class="material-symbols-outlined">close</span></button></div><div class="sheet-body" style="padding:0;display:flex;align-items:center;justify-content:center;background:#000"><img src="${esc(safeUrl(el.dataset.url))}" style="max-width:100%;max-height:85dvh"></div>`, { full: true }),
   "toggle-interest": (el) => { el.classList.toggle("on"); const n = $$("#ep-interests .chip.on").length; if (n > 8) { el.classList.remove("on"); toast("En fazla 8 ilgi alanı seçebilirsin"); } $("#ep-int-count").textContent = Math.min(n, 8) + "/8"; },
-  "list-close-friends": () => { S.me.closeFriends = S.me.closeFriends || []; listFollow(S.me.uid, "closeFriends"); $(".sheet-head span:nth-child(2)").textContent = "Yakın arkadaşlar"; },
+  "list-close-friends": () => peopleSheet("Yakın arkadaşlar", S.me.closeFriends || [], "Kimse yok."),
   ptab: (el) => { S.profileTab = el.dataset.tab; renderProfile(S.profileUid); },
   "open-chat": (el) => openChat(el.dataset.id), "close-chat": () => { closeChat(); renderMessages(); },
   "new-message": newMessageSheet, "close-sheet": closeSheet,
@@ -1397,17 +1699,25 @@ $("#auth-toggle").onclick = () => {
   $("#auth-submit").textContent = registering ? "Kayıt ol" : "Giriş yap";
   $("#auth-q").textContent = registering ? "Zaten hesabın var mı?" : "Hesabın yok mu?";
   $("#auth-toggle").textContent = registering ? "Giriş yap" : "Kayıt ol";
+  $("#auth-forgot").classList.toggle("hidden", registering);
 };
+$("#auth-forgot").onclick = (e) => busy(e.currentTarget, "Gönderiliyor...", async () => {
+  const email = $("#auth-email").value.trim();
+  if (!email) { $("#auth-email").focus(); return toast("Önce e-posta adresini yaz"); }
+  try { await api.resetPassword(email); }
+  catch (err) { throw new Error({ "auth/invalid-email": "Geçersiz e-posta.", "auth/too-many-requests": "Çok fazla deneme yapıldı. Biraz sonra tekrar dene." }[err.code] || err.message); }
+  toast("Bu adresle bir hesap varsa şifre yenileme bağlantısı gönderildi. Gelen kutunu ve spam klasörünü kontrol et.");
+});
 $("#auth-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const email = $("#auth-email").value.trim(), pass = $("#auth-pass").value;
   busy($("#auth-submit"), "Bekleyin...", async () => {
     try {
       if (registering) {
-        const name = $("#auth-name").value.trim();
-        if (!/^[\wçğıöşüÇĞİÖŞÜ.]{3,30}$/.test(name)) throw new Error("Kullanıcı adı 3-30 karakter olmalı (harf, rakam, . _)");
+        const name = nameKey($("#auth-name").value.trim());
+        if (!NAME_RULE.test(name)) throw new Error(NAME_HELP);
         pendingRegister = api.register(name, email, pass, { birthdate: $("#auth-birth").value || "" });
-        await pendingRegister;
+        try { await pendingRegister; } finally { pendingRegister = null; }
       } else await api.login(email, pass);
     } catch (err) {
       const map = { "auth/invalid-credential": "E-posta veya şifre hatalı.", "auth/email-already-in-use": "Bu e-posta zaten kayıtlı.", "auth/weak-password": "Şifre en az 6 karakter olmalı.", "auth/invalid-email": "Geçersiz e-posta." };
@@ -1419,6 +1729,16 @@ function paintNavAvatar() { $("#nav-avatar").setAttribute("style", bg(avatarOf(S
 function hideSplash() { const s = $("#splash"); if (!s) return; s.style.opacity = 0; setTimeout(() => s.remove(), 400); }
 
 if (api.name === "demo") document.body.insertAdjacentHTML("beforeend", '<div class="demo-banner">DEMO MODU</div>');
+// Account exists in Auth but has no profile yet (older sign-ups): make one under a free name.
+async function createProfile(user) {
+  const base = nameKey(user.displayName || user.email?.split("@")[0]).replace(/[^a-z0-9._çğıöşü]/g, "").slice(0, 24).padEnd(3, "_");
+  for (let n = 0; ; n++) {
+    const displayName = n ? base + Math.floor(Math.random() * 1e4) : base;
+    try { await api.updateMe({ displayName }, ""); S.me.displayName = displayName; S.byName[displayName] = S.me; return; }
+    catch (e) { if (n >= 5) throw e; }
+  }
+}
+if (sessionStorage.getItem("swinder_msg")) { setTimeout(toast, 600, sessionStorage.getItem("swinder_msg")); sessionStorage.removeItem("swinder_msg"); }
 let booted = false;
 api.onAuth(async (user) => {
   if (!user) {
@@ -1428,17 +1748,21 @@ api.onAuth(async (user) => {
     return;
   }
   S.auth = user;
-  await pendingRegister?.catch(() => {});
-  await loadAll();
-  if (!S.users[user.uid]?.displayName) {
-    // Account exists in Auth but has no profile doc yet (older sign-ups): create it.
-    await api.updateMe({ displayName: user.displayName || user.email?.split("@")[0] || "kullanici" }).catch(() => {});
-    await refreshUsers().catch(() => {});
+  // A sign-up that fails (username taken) removes its account again; wait for the outcome.
+  if (pendingRegister && !(await pendingRegister.then(() => true, () => false))) return;
+  try {
+    await loadAll();
+    if (!S.me.displayName) await createProfile(user);
+  } catch (e) {
+    console.error(e); $("#splash")?.remove();
+    document.body.insertAdjacentHTML("beforeend", '<div class="splash" id="splash"><div style="text-align:center;padding:24px;color:#8e8e93"><span class="logo">Swinder</span><p style="margin:12px 0 18px">Hesabın yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.</p><button class="btn primary" onclick="location.reload()">Tekrar dene</button></div></div>');
+    return;
   }
   if (S.me.email && api.name === "firebase") { api.scrubEmail(); delete S.me.email; } // older sign-ups stored it publicly
   $("#auth").classList.remove("open");
   paintNavAvatar(); watchChats(); watchNotifications(); syncPush().catch((e) => console.warn("Bildirim kaydı yenilenemedi:", e));
   if (!booted) { booted = true; hideSplash(); }
+  linkAccount().catch((e) => console.warn("Hesap bağlanamadı:", e));
   const action = params.get("action");
   if (action === "new_post") { history.replaceState(null, "", location.pathname + "#/home"); openCreate("post"); }
   else if (action === "messages") location.hash = "#/messages";

@@ -142,11 +142,12 @@
       <span class="logo">Swinder</span>
       <p>Kaydır, eşleş, paylaş.</p>
       <form id="auth-form">
-        <input class="field hidden" id="auth-name" placeholder="Kullanıcı adı" autocomplete="username" maxlength="30">
+        <input class="field hidden" id="auth-name" placeholder="Kullanıcı adı" autocomplete="username" autocapitalize="none" maxlength="30">
         <input class="field" id="auth-email" type="email" placeholder="E-posta" autocomplete="email" required>
         <input class="field" id="auth-pass" type="password" placeholder="Şifre (en az 6 karakter)" autocomplete="current-password" required minlength="6">
         <input class="field hidden" id="auth-birth" type="date" title="Doğum tarihi">
         <button class="btn primary block" id="auth-submit" type="submit">Giriş yap</button>
+        <button type="button" class="forgot" id="auth-forgot">Şifremi unuttum</button>
       </form>
       <div class="switcher"><span id="auth-q">Hesabın yok mu?</span> <button type="button" id="auth-toggle">Kayıt ol</button></div>
       <div class="switcher"><a href="?demo=1">Hesapsız demoyu dene →</a></div>
