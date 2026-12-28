@@ -1739,6 +1739,21 @@ async function createProfile(user) {
   }
 }
 if (sessionStorage.getItem("swinder_msg")) { setTimeout(toast, 600, sessionStorage.getItem("swinder_msg")); sessionStorage.removeItem("swinder_msg"); }
+// Says what really went wrong; it is often the database refusing, not the connection.
+function startupFailed(e) {
+  console.error(e);
+  const why = {
+    "permission-denied": "Veritabanı erişime izin vermedi. Sitenin yöneticisi Firestore güvenlik kurallarını yayınlamalı.",
+    "resource-exhausted": "Veritabanının günlük ücretsiz kullanım sınırı doldu. Yarın tekrar dene.",
+    unavailable: "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+  }[e.code] || "Beklenmeyen bir hata oluştu.";
+  $("#splash")?.remove();
+  document.body.insertAdjacentHTML("beforeend", `<div class="splash" id="splash"><div style="text-align:center;padding:24px;color:#8e8e93"><span class="logo">Swinder</span>
+    <p style="margin:12px 0 6px">Hesabın yüklenemedi. ${why}</p><p style="margin:0 0 18px;font-size:12px">${esc(e.code || e.message || e)}</p>
+    <button class="btn primary" id="st-retry">Tekrar dene</button> <button class="btn" id="st-out">Çıkış yap</button></div></div>`);
+  $("#st-retry").onclick = () => location.reload();
+  $("#st-out").onclick = () => api.logout().catch(() => {}).finally(() => location.reload());
+}
 let booted = false;
 api.onAuth(async (user) => {
   if (!user) {
@@ -1754,9 +1769,7 @@ api.onAuth(async (user) => {
     await loadAll();
     if (!S.me.displayName) await createProfile(user);
   } catch (e) {
-    console.error(e); $("#splash")?.remove();
-    document.body.insertAdjacentHTML("beforeend", '<div class="splash" id="splash"><div style="text-align:center;padding:24px;color:#8e8e93"><span class="logo">Swinder</span><p style="margin:12px 0 18px">Hesabın yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.</p><button class="btn primary" onclick="location.reload()">Tekrar dene</button></div></div>');
-    return;
+    return startupFailed(e);
   }
   if (S.me.email && api.name === "firebase") { api.scrubEmail(); delete S.me.email; } // older sign-ups stored it publicly
   $("#auth").classList.remove("open");
